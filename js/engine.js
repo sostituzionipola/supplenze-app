@@ -1618,11 +1618,12 @@ const Engine = (() => {
         token: mainDoc?.token || '',
         show_events: mainDoc?.show_events !== false,
         title: mainDoc?.title || 'Registro Operativo Sostituzioni',
-        mode: ['registry', 'canva', 'both'].includes(mainDoc?.mode) ? mainDoc.mode : 'both',
+        mode: ['registry', 'canva', 'videos', 'both'].includes(mainDoc?.mode) ? mainDoc.mode : 'both',
         canva_url: mainDoc?.canva_url || DEFAULT_CANVA_URL,
         registry_seconds: Number(mainDoc?.registry_seconds) >= 5 ? Number(mainDoc.registry_seconds) : 10,
         canva_seconds: Number(mainDoc?.canva_seconds) >= 10 ? Number(mainDoc.canva_seconds) : 45,
         rotation_seconds: Number(mainDoc?.rotation_seconds) >= 10 ? Number(mainDoc.rotation_seconds) : 30,
+        videos: Array.isArray(mainDoc?.videos) ? mainDoc.videos.map(v => ({ ...v })) : [],
         updated_at: mainDoc?.updated_at || null
       };
     },
@@ -1632,7 +1633,6 @@ const Engine = (() => {
       const normalizeCanva = (raw) => {
         const s = String(raw || '').trim();
         if (!s) return 'https://www.canva.com/design/DAG3X0SH7y0/hOPMM1oM3j-YWv9OQpoSNA/watch?embed&autoplay=1&loop=1';
-        // Se viene incollato l'intero codice <iframe> di Canva, estrae automaticamente l'attributo src
         const m = s.match(/src=["']([^"']+)["']/i);
         let url = m ? m[1] : s;
         if (url.includes('canva.com/design/') && !url.includes('embed')) {
@@ -1640,7 +1640,7 @@ const Engine = (() => {
         }
         return url;
       };
-      const nextMode = updates?.mode !== undefined && ['registry', 'canva', 'both'].includes(updates.mode)
+      const nextMode = updates?.mode !== undefined && ['registry', 'canva', 'videos', 'both'].includes(updates.mode)
         ? updates.mode
         : current.mode;
       const nextRegSec = updates?.registry_seconds !== undefined
@@ -1652,6 +1652,18 @@ const Engine = (() => {
       const nextRot = updates?.rotation_seconds !== undefined
         ? Math.max(10, Math.min(300, Number(updates.rotation_seconds) || 30))
         : current.rotation_seconds;
+      const nextVideos = Array.isArray(updates?.videos)
+        ? updates.videos.map(v => ({
+            id: String(v.id || ('vid_' + Date.now())),
+            title: String(v.title || 'Video').trim(),
+            type: ['mp4', 'youtube', 'drive'].includes(v.type) ? v.type : 'mp4',
+            url: String(v.url || '').trim(),
+            storage_path: String(v.storage_path || ''),
+            duration_seconds: Math.max(0, Math.min(600, Number(v.duration_seconds) || 0)),
+            active: v.active !== false,
+            created_at: v.created_at || new Date().toISOString()
+          }))
+        : current.videos;
       const next = {
         token: updates?.token !== undefined ? String(updates.token) : current.token,
         show_events: updates?.show_events !== undefined ? Boolean(updates.show_events) : current.show_events,
@@ -1661,6 +1673,7 @@ const Engine = (() => {
         registry_seconds: nextRegSec,
         canva_seconds: nextCanvaSec,
         rotation_seconds: nextRot,
+        videos: nextVideos,
         updated_at: new Date().toISOString()
       };
       if (isSandboxActive()) {
@@ -1671,6 +1684,136 @@ const Engine = (() => {
       }
       await db.collection('board_config').doc('main').set(next, { merge: true });
       return { id: 'main', ...next };
+    },
+
+    uploadBoardVideo: async (file, title, durationSeconds = 0, onProgress = null) => {
+      if (!file) throw new Error('Seleziona un file video da caricare.');
+      const maxBytes = 100 * 1024 * 1024; // 100 MB
+      if (file.size > maxBytes) {
+        throw new Error('Il file supera i 100 MB. Comprimi il video o usa un link Google Drive/YouTube.');
+      }
+      const cleanTitle = String(title || file.name.replace(/\.[^/.]+$/, '') || 'Video Bacheca').trim();
+      const id = 'vid_' + Date.now();
+      const dur = Math.max(0, Math.min(600, Number(durationSeconds) || 0));
+
+      if (isSandboxActive()) {
+        if (typeof onProgress === 'function') onProgress(100);
+        const blobUrl = URL.createObjectURL(file);
+        const cur = api.getBoardConfig();
+        const videos = [...(cur.videos || []), {
+          id, title: cleanTitle, type: 'mp4', url: blobUrl, storage_path: '',
+          duration_seconds: dur, active: true, created_at: new Date().toISOString()
+        }];
+        return await api.saveBoardConfig({ videos });
+      }
+
+      if (typeof firebase === 'undefined' || !firebase.storage) {
+        throw new Error('SDK Firebase Storage non disponibile. Ricarica la pagina.');
+      }
+
+      const safeFileName = String(file.name || 'video.mp4').replace(/[^a-zA-Z0-9._-]/g, '_');
+      const storagePath = `board_videos/${Date.now()}_${safeFileName}`;
+      const storageRef = firebase.storage().ref(storagePath);
+
+      const downloadUrl = await new Promise((resolve, reject) => {
+        const task = storageRef.put(file, { contentType: file.type || 'video/mp4' });
+        task.on('state_changed',
+          (snap) => {
+            if (typeof onProgress === 'function' && snap.totalBytes > 0) {
+              onProgress(Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
+            }
+          },
+          (err) => reject(new Error(
+            err?.code === 'storage/unauthorized'
+              ? 'Permessi Firebase Storage mancanti: verifica le Storage Rules nella Firebase Console (oppure usa un link Drive/YouTube).'
+              : (err?.message || 'Errore upload video su Firebase Storage.')
+          )),
+          async () => {
+            try {
+              const url = await task.snapshot.ref.getDownloadURL();
+              resolve(url);
+            } catch (e) {
+              reject(e);
+            }
+          }
+        );
+      });
+
+      const cur = api.getBoardConfig();
+      const videos = [...(cur.videos || []), {
+        id, title: cleanTitle, type: 'mp4', url: downloadUrl, storage_path: storagePath,
+        duration_seconds: dur, active: true, created_at: new Date().toISOString()
+      }];
+      return await api.saveBoardConfig({ videos });
+    },
+
+    addBoardVideoLink: async ({ title, url, duration_seconds = 30 }) => {
+      const raw = String(url || '').trim();
+      if (!raw) throw new Error('Inserisci un link video valido.');
+      let type = 'mp4';
+      let finalUrl = raw;
+
+      // Riconoscimento automatico YouTube
+      const ytMatch = raw.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+      if (ytMatch) {
+        const ytId = ytMatch[1];
+        type = 'youtube';
+        finalUrl = `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&loop=1&playlist=${ytId}&controls=0&rel=0`;
+      } else {
+        // Riconoscimento automatico Google Drive
+        const gdMatch = raw.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/);
+        if (gdMatch) {
+          type = 'drive';
+          finalUrl = `https://drive.google.com/file/d/${gdMatch[1]}/preview`;
+        }
+      }
+
+      const cur = api.getBoardConfig();
+      const cleanTitle = String(title || (type === 'youtube' ? 'Video YouTube' : (type === 'drive' ? 'Video Google Drive' : 'Video Bacheca'))).trim();
+      const dur = type === 'mp4'
+        ? Math.max(0, Math.min(600, Number(duration_seconds) || 0))
+        : Math.max(10, Math.min(600, Number(duration_seconds) || 30));
+
+      const videos = [...(cur.videos || []), {
+        id: 'vid_' + Date.now(),
+        title: cleanTitle,
+        type,
+        url: finalUrl,
+        storage_path: '',
+        duration_seconds: dur,
+        active: true,
+        created_at: new Date().toISOString()
+      }];
+      return await api.saveBoardConfig({ videos });
+    },
+
+    updateBoardVideo: async (videoId, updates) => {
+      const cur = api.getBoardConfig();
+      const videos = (cur.videos || []).map(v => {
+        if (String(v.id) !== String(videoId)) return v;
+        return {
+          ...v,
+          title: updates?.title !== undefined ? (String(updates.title).trim() || v.title) : v.title,
+          duration_seconds: updates?.duration_seconds !== undefined ? Math.max(0, Math.min(600, Number(updates.duration_seconds) || 0)) : v.duration_seconds,
+          active: updates?.active !== undefined ? Boolean(updates.active) : v.active
+        };
+      });
+      return await api.saveBoardConfig({ videos });
+    },
+
+    removeBoardVideo: async (videoId) => {
+      const cur = api.getBoardConfig();
+      const target = (cur.videos || []).find(v => String(v.id) === String(videoId));
+      if (target?.storage_path && !isSandboxActive() && typeof firebase !== 'undefined' && firebase.storage) {
+        try {
+          await firebase.storage().ref(target.storage_path).delete();
+        } catch (e) {
+          console.warn('[Engine.removeBoardVideo] Storage delete skipped:', e);
+        }
+      }
+      const videos = (cur.videos || []).filter(v => String(v.id) !== String(videoId));
+      const nextMode = (cur.mode === 'videos' && !videos.some(v => v.active !== false)) ? 'both' : cur.mode;
+      return await api.saveBoardConfig({ videos, mode: nextMode });
     },
 
     regenerateBoardToken: async () => {

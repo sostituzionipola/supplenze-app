@@ -222,6 +222,9 @@ const API = (() => {
       if (path === '/board/config' && method === 'GET') return Engine.getBoardConfig();
       if (path === '/board/config' && method === 'PUT') return await Engine.saveBoardConfig(data);
       if (path === '/board/config/regenerate-token' && method === 'POST') return await Engine.regenerateBoardToken();
+      if (path === '/board/videos/link' && method === 'POST') return await Engine.addBoardVideoLink(data);
+      if (path.startsWith('/board/videos/') && method === 'PUT') return await Engine.updateBoardVideo(path.split('/')[3], data);
+      if (path.startsWith('/board/videos/') && method === 'DELETE') return await Engine.removeBoardVideo(path.split('/')[3]);
 
       throw new Error(`Cloud API: Path not handled ${path}`);
     } catch (err) {

@@ -1,6 +1,7 @@
 /**
- * BACHECA_PREVIEW.JS — Pannello Semplificato Bacheca Proiezione (3 modalità + Anteprima 16:9)
- * Visibile solo ad Admin e Admin Master nella sezione Amministrazione.
+ * BACHECA_PREVIEW.JS — Pannello Semplificato Bacheca Proiezione
+ * Modalità: Solo Registro | Solo Canva | Solo Video (se presenti) | Rotazione completa
+ * Gestione multi-video: Upload file .mp4/.webm (Firebase Storage) o link Drive/YouTube, attiva/disattiva e rimuovi.
  */
 var BachecaPreviewView = (() => {
   const PUBLIC_BASE_URL = 'https://sostituzionipola.github.io/supplenze-app/';
@@ -65,6 +66,8 @@ var BachecaPreviewView = (() => {
     const regSec = Number(cfg.registry_seconds) || 10;
     const canvaSec = Number(cfg.canva_seconds) || 45;
     const showEvents = cfg.show_events !== false;
+    const videos = Array.isArray(cfg.videos) ? cfg.videos : [];
+    const activeVideos = videos.filter(v => v && v.active !== false && v.url);
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     const shareLink = buildShareUrl(cfg.token, null, false);
     const openLink = buildShareUrl(cfg.token, null, isLocal);
@@ -95,6 +98,31 @@ var BachecaPreviewView = (() => {
         }
         .bp-frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; display: block; }
 
+        .bp-section-card {
+          background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+          padding: 16px 18px; margin-bottom: 14px;
+        }
+        .bp-vid-form-grid {
+          display: grid; grid-template-columns: 1.2fr 1.2fr 170px auto; gap: 10px; align-items: end;
+        }
+        .bp-vid-row {
+          display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+          gap: 10px; padding: 11px 14px; border-radius: 10px;
+          background: var(--bg-secondary); border: 1px solid var(--border); margin-top: 8px;
+        }
+        .bp-vid-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .bp-progress-wrap {
+          display: none; margin-top: 10px; background: var(--bg-secondary); border-radius: 8px;
+          overflow: hidden; border: 1px solid var(--border); height: 26px; position: relative;
+        }
+        .bp-progress-bar {
+          height: 100%; width: 0%; background: #4f46e5; transition: width 0.2s;
+        }
+        .bp-progress-txt {
+          position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+          font-size: 12px; font-weight: 700; color: #ffffff;
+        }
+
         .bp-adv {
           background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
         }
@@ -113,7 +141,7 @@ var BachecaPreviewView = (() => {
         @media (max-width: 768px) {
           .bp-wrap { padding: 0 0 32px; overflow-x: hidden; }
           .bp-bar { flex-direction: column; align-items: stretch; padding: 12px; gap: 10px; }
-          .bp-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+          .bp-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; width: 100%; }
           .bp-mode-btn { width: 100%; min-height: 44px; padding: 0 6px; font-size: 12.5px; text-align: center; }
           .bp-both-controls { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
           .bp-both-controls select { width: 100% !important; min-height: 44px !important; }
@@ -121,6 +149,12 @@ var BachecaPreviewView = (() => {
           .bp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
           .bp-actions a, .bp-actions button { width: 100%; min-height: 44px !important; justify-content: center; padding: 0 10px !important; font-size: 13px; }
           .bp-frame-shell { aspect-ratio: 16 / 9; min-height: 210px; height: auto; border-radius: 10px; }
+          .bp-section-card { padding: 14px 12px; }
+          .bp-vid-form-grid { grid-template-columns: 1fr; }
+          .bp-vid-form-grid input, .bp-vid-form-grid select, .bp-vid-form-grid button { width: 100%; min-height: 44px !important; }
+          .bp-vid-row { flex-direction: column; align-items: stretch; }
+          .bp-vid-actions { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; width: 100%; }
+          .bp-vid-actions button, .bp-vid-actions select { min-height: 44px !important; width: 100%; justify-content: center; }
           .bp-adv summary { padding: 13px 14px; font-size: 13.5px; min-height: 48px; }
           .bp-adv-body { padding: 14px 12px; }
           .bp-adv-row { flex-direction: column; align-items: stretch; }
@@ -141,7 +175,7 @@ var BachecaPreviewView = (() => {
           </p>
         </div>
 
-        <!-- BARRA ESSENZIALE: 3 MODALITÀ + APRI / COPIA -->
+        <!-- BARRA ESSENZIALE: MODALITÀ + APRI / COPIA -->
         <div class="bp-bar">
           <div class="bp-modes" role="radiogroup" aria-label="Modalità proiezione bacheca">
             <button type="button" class="bp-mode-btn ${mode === 'registry' ? 'active' : ''}" data-mode="registry">
@@ -150,8 +184,12 @@ var BachecaPreviewView = (() => {
             <button type="button" class="bp-mode-btn ${mode === 'canva' ? 'active' : ''}" data-mode="canva">
               🎨 Solo Canva
             </button>
+            ${activeVideos.length > 0 ? `
+            <button type="button" class="bp-mode-btn ${mode === 'videos' ? 'active' : ''}" data-mode="videos">
+              🎬 Solo Video (${activeVideos.length})
+            </button>` : ''}
             <button type="button" class="bp-mode-btn ${mode === 'both' ? 'active' : ''}" data-mode="both">
-              🔄 Entrambe
+              🔄 ${activeVideos.length > 0 ? 'Tutto in rotazione' : 'Entrambe'}
             </button>
             ${mode === 'both' ? `
               <div class="bp-both-controls">
@@ -161,7 +199,7 @@ var BachecaPreviewView = (() => {
                 <select id="bp-canva-sec-sel" class="form-control" style="width:auto; height:42px; font-size:12.5px;" title="Durata presentazione Canva">
                   ${[20, 30, 45, 60, 90, 120, 180].map(s => `<option value="${s}" ${canvaSec === s ? 'selected' : ''}>Canva: ${s}s</option>`).join('')}
                 </select>
-                <button type="button" class="btn btn-ghost btn-sm" id="bp-next-slide" style="min-height:42px; padding:0 12px;" title="Passa subito all'altra presentazione nell'anteprima">
+                <button type="button" class="btn btn-ghost btn-sm" id="bp-next-slide" style="min-height:42px; padding:0 12px;" title="Passa subito alla schermata successiva nell'anteprima">
                   ⏭️ Cambia ora
                 </button>
               </div>
@@ -183,18 +221,98 @@ var BachecaPreviewView = (() => {
           <iframe id="bp-preview-iframe" class="bp-frame" src="${escHtml(iframeSrc)}" title="Anteprima Bacheca Proiezione"></iframe>
         </div>
 
+        <!-- GESTIONE MULTI-VIDEO (UPLOAD FILE .MP4 + LINK OPZIONALE) -->
+        <div class="bp-section-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+            <div>
+              <div style="font-size:15px; font-weight:700; color:var(--text-primary);">🎬 Video in Rotazione (${activeVideos.length} ${activeVideos.length === 1 ? 'attivo' : 'attivi'})</div>
+              <div style="font-size:12.5px; color:var(--text-secondary);">Carica uno o più video (.mp4 / .webm): partono in automatico (muti) e si alternano con Canva e Registro</div>
+            </div>
+          </div>
+
+          <form id="bp-upload-video-form" class="bp-vid-form-grid">
+            <div class="form-group" style="margin:0;">
+              <label style="font-size:12px;">File Video (.mp4 / .webm, max 100 MB)</label>
+              <input type="file" id="bp-vid-file" class="form-control" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" style="min-height:42px; padding:6px 10px;" required/>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label style="font-size:12px;">Titolo (facoltativo)</label>
+              <input type="text" id="bp-vid-title" class="form-control" placeholder="Es. Open Day, Progetto Musica..." style="min-height:42px;"/>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label style="font-size:12px;">Durata proiezione</label>
+              <select id="bp-vid-dur" class="form-control" style="min-height:42px; font-size:13px;">
+                <option value="0" selected>Fino a fine video</option>
+                <option value="15">Max 15s</option>
+                <option value="30">Max 30s</option>
+                <option value="45">Max 45s</option>
+                <option value="60">Max 60s</option>
+                <option value="120">Max 2 min</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="bp-vid-upload-btn" style="min-height:42px; padding:0 16px; font-weight:700;">
+              ⬆️ Carica Video
+            </button>
+          </form>
+
+          <div class="bp-progress-wrap" id="bp-vid-progress">
+            <div class="bp-progress-bar" id="bp-vid-progress-bar"></div>
+            <div class="bp-progress-txt" id="bp-vid-progress-txt">Caricamento 0%</div>
+          </div>
+
+          ${videos.length > 0 ? `
+            <div style="margin-top:14px;">
+              ${videos.map((v, idx) => `
+                <div class="bp-vid-row">
+                  <div style="min-width:0;">
+                    <div style="font-weight:700; font-size:14px; color:var(--text-primary); ${v.active === false ? 'opacity:0.5; text-decoration:line-through;' : ''}">
+                      ${idx + 1}. 🎬 ${escHtml(v.title || 'Video')}
+                    </div>
+                    <div style="font-size:12px; color:var(--text-secondary);">
+                      Tipo: <strong>${v.type === 'mp4' ? 'File Video' : (v.type === 'youtube' ? 'YouTube' : 'Google Drive')}</strong>
+                      &bull; Durata: <strong>${Number(v.duration_seconds) === 0 ? 'Fino a fine video' : (v.duration_seconds + 's')}</strong>
+                      &bull; ${v.active === false ? '<span style="color:#f87171;">In pausa</span>' : '<span style="color:#4ade80;">Attivo</span>'}
+                    </div>
+                  </div>
+                  <div class="bp-vid-actions">
+                    <select class="form-control bp-vid-dur-edit" data-vid-id="${escHtml(v.id)}" style="height:38px; width:auto; font-size:12px;">
+                      ${v.type === 'mp4' ? `<option value="0" ${Number(v.duration_seconds) === 0 ? 'selected' : ''}>Fine video</option>` : ''}
+                      ${[15, 30, 45, 60, 90, 120].map(s => `<option value="${s}" ${Number(v.duration_seconds) === s ? 'selected' : ''}>${s}s</option>`).join('')}
+                    </select>
+                    <button type="button" class="btn btn-ghost btn-sm bp-vid-toggle" data-vid-id="${escHtml(v.id)}" data-active="${v.active === false ? '0' : '1'}" style="min-height:38px;">
+                      ${v.active === false ? '✅ Attiva' : '⏸️ Pausa'}
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm bp-vid-del" data-vid-id="${escHtml(v.id)}" style="color:var(--danger-text); min-height:38px; min-width:38px;" title="Rimuovi video">
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+
         <!-- OPZIONI AVANZATE (CHIUSE DI DEFAULT) -->
         <details class="bp-adv">
           <summary>
-            <span>⚙️ Opzioni avanzate (Link Canva, Eventi, Data anteprima, PNG, Sicurezza)</span>
+            <span>⚙️ Opzioni avanzate (Link Canva, Link Video Drive/YouTube, Eventi, Data, PNG, Sicurezza)</span>
             <span style="font-size:12px; color:var(--text-secondary);">Apri ▾</span>
           </summary>
           <div class="bp-adv-body">
             <div>
-              <label style="font-size:12.5px; font-weight:700; color:var(--text-primary); display:block; margin-bottom:6px;">🎨 Link Presentazione Canva (Embed o View)</label>
+              <label style="font-size:12.5px; font-weight:700; color:var(--text-primary); display:block; margin-bottom:6px;">🎨 Link Presentazione Canva (Embed o Watch)</label>
               <div class="bp-adv-row">
-                <input type="text" id="bp-canva-url" class="form-control" value="${escHtml(cfg.canva_url || '')}" style="flex:1; min-width:240px; min-height:40px; font-size:12.5px;" placeholder="https://www.canva.com/design/.../view?embed"/>
+                <input type="text" id="bp-canva-url" class="form-control" value="${escHtml(cfg.canva_url || '')}" style="flex:1; min-width:240px; min-height:40px; font-size:12.5px;" placeholder="https://www.canva.com/design/.../watch?embed&autoplay=1&loop=1"/>
                 <button type="button" class="btn btn-primary btn-sm" id="bp-save-canva" style="min-height:40px; padding:0 16px;">💾 Salva Canva</button>
+              </div>
+            </div>
+
+            <div style="padding-top:8px; border-top:1px solid var(--border);">
+              <label style="font-size:12.5px; font-weight:700; color:var(--text-primary); display:block; margin-bottom:6px;">🔗 Aggiungi Video da Link (YouTube o Google Drive)</label>
+              <div class="bp-adv-row">
+                <input type="text" id="bp-vid-link-title" class="form-control" style="max-width:200px; min-height:40px; font-size:12.5px;" placeholder="Titolo video..."/>
+                <input type="text" id="bp-vid-link-url" class="form-control" style="flex:1; min-width:220px; min-height:40px; font-size:12.5px;" placeholder="Incolla link YouTube o Google Drive..."/>
+                <button type="button" class="btn btn-secondary btn-sm" id="bp-add-vid-link" style="min-height:40px; padding:0 14px;">➕ Aggiungi Link</button>
               </div>
             </div>
 
@@ -219,10 +337,10 @@ var BachecaPreviewView = (() => {
                 <button type="button" class="btn btn-ghost btn-sm" id="bp-regen-token" style="min-height:40px; color:var(--warning-text);">🔄 Rigenera Link di Sicurezza</button>
               </div>
               <div style="font-size:11.5px; color:var(--text-secondary);">
-                Link diretti singoli:
+                Link diretti:
                 <a href="${escHtml(buildShareUrl(cfg.token, 'registry', isLocal))}" target="_blank" rel="noopener" style="color:#a5b4fc; margin-left:6px;">Solo Registro</a> &bull;
                 <a href="${escHtml(buildShareUrl(cfg.token, 'canva', isLocal))}" target="_blank" rel="noopener" style="color:#a5b4fc;">Solo Canva</a> &bull;
-                <a href="${escHtml(buildShareUrl(cfg.token, 'both', isLocal))}" target="_blank" rel="noopener" style="color:#a5b4fc;">Entrambe</a>
+                <a href="${escHtml(buildShareUrl(cfg.token, 'both', isLocal))}" target="_blank" rel="noopener" style="color:#a5b4fc;">Rotazione</a>
               </div>
             </div>
           </div>
@@ -230,7 +348,7 @@ var BachecaPreviewView = (() => {
       </div>
     `;
 
-    // Adatta al 100% l'iframe alla card 16:9 compensando il solo zoom di .content-area senza restringere width/height
+    // Adatta al 100% l'iframe alla card 16:9 compensando il solo zoom di .content-area
     const syncIframeZoom = () => {
       const iframeEl = container.querySelector('#bp-preview-iframe');
       if (!iframeEl) return;
@@ -244,7 +362,7 @@ var BachecaPreviewView = (() => {
     document.getElementById('ui-zoom-select')?.addEventListener('change', () => setTimeout(syncIframeZoom, 20));
     window.addEventListener('resize', syncIframeZoom, { passive: true });
 
-    // 3 pulsanti modalità
+    // Modalità
     container.querySelectorAll('.bp-mode-btn').forEach(btn => {
       btn.onclick = async () => {
         const nextMode = btn.dataset.mode;
@@ -252,7 +370,7 @@ var BachecaPreviewView = (() => {
         btn.disabled = true;
         try {
           const updated = await API.put('/board/config', { mode: nextMode });
-          const labels = { registry: 'Solo Registro', canva: 'Solo Canva', both: 'Entrambe in rotazione' };
+          const labels = { registry: 'Solo Registro', canva: 'Solo Canva', videos: 'Solo Video', both: 'Rotazione completa' };
           APP.toast(`Modalità bacheca impostata su: ${labels[nextMode]}`, 'success');
           paint(container, updated);
         } catch (err) {
@@ -293,6 +411,89 @@ var BachecaPreviewView = (() => {
         .catch(() => APP.toast('Impossibile copiare automaticamente.', 'info'));
     };
 
+    // Upload file video su Firebase Storage
+    container.querySelector('#bp-upload-video-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const fileInp = container.querySelector('#bp-vid-file');
+      const file = fileInp?.files?.[0];
+      if (!file) { APP.toast('Seleziona un file video.', 'warning'); return; }
+      const title = container.querySelector('#bp-vid-title').value.trim();
+      const dur = Number(container.querySelector('#bp-vid-dur').value) || 0;
+      const btn = container.querySelector('#bp-vid-upload-btn');
+      const progWrap = container.querySelector('#bp-vid-progress');
+      const progBar = container.querySelector('#bp-vid-progress-bar');
+      const progTxt = container.querySelector('#bp-vid-progress-txt');
+
+      btn.disabled = true;
+      btn.textContent = 'Caricamento...';
+      progWrap.style.display = 'block';
+
+      try {
+        const updated = await Engine.uploadBoardVideo(file, title, dur, (pct) => {
+          progBar.style.width = `${pct}%`;
+          progTxt.textContent = `Caricamento ${pct}%`;
+        });
+        APP.toast('Video caricato e aggiunto alla bacheca!', 'success');
+        paint(container, updated);
+      } catch (err) {
+        APP.toast(err.message || 'Errore caricamento video', 'error');
+        btn.disabled = false;
+        btn.textContent = '⬆️ Carica Video';
+        progWrap.style.display = 'none';
+      }
+    };
+
+    // Aggiungi video da link YouTube / Drive
+    container.querySelector('#bp-add-vid-link').onclick = async () => {
+      const url = container.querySelector('#bp-vid-link-url').value.trim();
+      const title = container.querySelector('#bp-vid-link-title').value.trim();
+      if (!url) { APP.toast('Incolla un link YouTube o Google Drive.', 'warning'); return; }
+      const btn = container.querySelector('#bp-add-vid-link');
+      btn.disabled = true;
+      try {
+        const updated = await API.post('/board/videos/link', { title, url, duration_seconds: 30 });
+        APP.toast('Video da link aggiunto alla bacheca!', 'success');
+        paint(container, updated);
+      } catch (err) {
+        APP.toast(err.message || 'Errore aggiunta link video', 'error');
+        btn.disabled = false;
+      }
+    };
+
+    // Azioni per singolo video (durata, pausa/attiva, rimuovi)
+    container.querySelectorAll('.bp-vid-dur-edit').forEach(sel => {
+      sel.onchange = async () => {
+        try {
+          const updated = await API.put(`/board/videos/${sel.dataset.vidId}`, { duration_seconds: Number(sel.value) });
+          APP.toast('Durata video aggiornata.', 'success');
+          paint(container, updated);
+        } catch (err) { APP.toast(err.message || 'Errore aggiornamento', 'error'); }
+      };
+    });
+    container.querySelectorAll('.bp-vid-toggle').forEach(btn => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        const currActive = btn.dataset.active === '1';
+        try {
+          const updated = await API.put(`/board/videos/${btn.dataset.vidId}`, { active: !currActive });
+          APP.toast(currActive ? 'Video messo in pausa.' : 'Video riattivato nella rotazione.', 'success');
+          paint(container, updated);
+        } catch (err) { APP.toast(err.message || 'Errore aggiornamento', 'error'); btn.disabled = false; }
+      };
+    });
+    container.querySelectorAll('.bp-vid-del').forEach(btn => {
+      btn.onclick = async () => {
+        if (!await APP.confirm('Rimuovere definitivamente questo video dalla bacheca?')) return;
+        btn.disabled = true;
+        try {
+          const updated = await API.del(`/board/videos/${btn.dataset.vidId}`);
+          APP.toast('Video rimosso dalla bacheca.', 'success');
+          paint(container, updated);
+        } catch (err) { APP.toast(err.message || 'Errore rimozione', 'error'); btn.disabled = false; }
+      };
+    });
+
+    // Opzioni avanzate esistenti
     container.querySelector('#bp-save-canva').onclick = async () => {
       const val = container.querySelector('#bp-canva-url').value.trim();
       const btn = container.querySelector('#bp-save-canva');
@@ -353,7 +554,7 @@ var BachecaPreviewView = (() => {
       btn.textContent = 'Generazione...';
       try {
         const target = iframe?.contentDocument?.getElementById('board-capture-target');
-        if (!target) throw new Error('Apri o passa alla modalità Registro per scaricare lo screenshot del Registro.');
+        if (!target) throw new Error('Anteprima non ancora pronta, riprova tra un istante.');
         const canvas = await html2canvas(target, { scale: 2, backgroundColor: '#0b1120', logging: false });
         canvas.toBlob((blob) => {
           if (!blob) return;

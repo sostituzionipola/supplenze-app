@@ -14,7 +14,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.2/firebase-firestore-compat.js"></script>
   <script src="js/firebase-config.js?v=2.0"></script>
   <script src="js/utils.js?v=2.9"></script>
-  <script src="js/engine.js?v=3.5"></script>
+  <script src="js/engine.js?v=3.6"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -109,6 +109,12 @@
     }
     .canva-iframe {
       width: 100%; height: 100%; border: none; display: block; background: #0b1120;
+    }
+    .board-video-wrap {
+      width: 100%; height: 100%; background: #000000; display: flex; align-items: center; justify-content: center;
+    }
+    .board-video-el {
+      width: 100%; height: 100%; object-fit: contain; display: block; background: #000000;
     }
 
     /* ── CONTENUTO REGISTRO OPERATIVO ── */
@@ -256,7 +262,7 @@
       const fixedYearId = sp.get('year_id') || null;
       const isPreview = sp.get('preview') === '1';
       const showEventsParam = sp.get('show_events');
-      const modeParam = ['registry', 'canva', 'both'].includes(sp.get('mode') || '') ? sp.get('mode') : null;
+      const modeParam = ['registry', 'canva', 'videos', 'both'].includes(sp.get('mode') || '') ? sp.get('mode') : null;
 
       let _authUser = null;
       let _dbReady = false;
@@ -265,7 +271,10 @@
       let _currentCanvaSrc = '';
       let _rotationTimer = null;
       let _rotationKey = '';
-      let _activeSlide = 'canva'; // In modalità 'both' parte da Canva così il clic iniziale Play è immediato
+      let _playlist = []; // [{ kind: 'canva' | 'registry' | 'video', video?: obj }]
+      let _playlistIdx = 0;
+      let _activeSlide = 'canva';
+      let _activeVideoTitle = '';
       let _lastCfg = null;
 
       function getTodayLocal() {
@@ -309,7 +318,9 @@
         const titleEl = document.getElementById('board-header-title');
         if (!titleEl || !_lastCfg) return;
         const regTitle = _lastCfg.title || 'Registro Operativo Sostituzioni';
-        titleEl.textContent = (_activeSlide === 'canva') ? "Bacheca d'Istituto" : regTitle;
+        if (_activeSlide === 'canva') titleEl.textContent = "Bacheca d'Istituto";
+        else if (_activeSlide === 'video') titleEl.textContent = _activeVideoTitle || "Video d'Istituto";
+        else titleEl.textContent = regTitle;
       }
 
       function mountCanvaIframeOnce(url) {
@@ -333,80 +344,133 @@
         _currentCanvaSrc = '';
       }
 
-      function scheduleNextBothStep(regSec, canvaSec) {
-        if (_rotationTimer) clearTimeout(_rotationTimer);
-        const delaySec = (_activeSlide === 'registry') ? regSec : canvaSec;
-        _rotationTimer = setTimeout(() => {
-          _activeSlide = (_activeSlide === 'registry') ? 'canva' : 'registry';
-          const rEl = document.getElementById('layer-registry');
-          const cEl = document.getElementById('layer-canva');
-          if (rEl && cEl) {
-            rEl.classList.toggle('active', _activeSlide === 'registry');
-            cEl.classList.toggle('active', _activeSlide === 'canva');
-          }
-          updateHeaderTitle();
-          scheduleNextBothStep(regSec, canvaSec);
-        }, delaySec * 1000);
+      function clearVideoLayer() {
+        const videoLayer = document.getElementById('layer-video');
+        if (videoLayer) {
+          const vid = videoLayer.querySelector('video');
+          if (vid) { try { vid.pause(); } catch (e) {} }
+          videoLayer.innerHTML = '';
+        }
       }
 
-      function applyLayerVisibility(mode, regSec, canvaSec, canvaUrl) {
-        const regLayer = document.getElementById('layer-registry');
-        const canvaLayer = document.getElementById('layer-canva');
-        if (!regLayer || !canvaLayer) return;
+      function advancePlaylist() {
+        if (!_playlist.length) return;
+        _playlistIdx = (_playlistIdx + 1) % _playlist.length;
+        showCurrentPlaylistItem();
+      }
 
-        if (mode === 'registry') {
-          stopRotation();
-          _activeSlide = 'registry';
-          regLayer.classList.add('active');
-          canvaLayer.classList.remove('active');
-          unmountCanvaIframe();
-          updateHeaderTitle();
-          return;
+      function showCurrentPlaylistItem() {
+        if (_rotationTimer) {
+          clearTimeout(_rotationTimer);
+          _rotationTimer = null;
         }
+        const rEl = document.getElementById('layer-registry');
+        const cEl = document.getElementById('layer-canva');
+        const vEl = document.getElementById('layer-video');
+        if (!rEl || !cEl || !vEl || !_playlist.length) return;
 
-        if (mode === 'canva') {
-          stopRotation();
-          _activeSlide = 'canva';
-          mountCanvaIframeOnce(canvaUrl);
-          canvaLayer.classList.add('active');
-          regLayer.classList.remove('active');
-          updateHeaderTitle();
-          return;
-        }
+        const item = _playlist[_playlistIdx % _playlist.length];
+        _activeSlide = item.kind;
+        _activeVideoTitle = item.video?.title || '';
 
-        // Modalità 'both': mantiene Canva sempre montata in memoria e alterna Canva (canvaSec) <-> Registro (regSec)
-        const rSec = Math.max(5, Number(regSec) || 10);
-        const cSec = Math.max(10, Number(canvaSec) || 45);
-        const key = `${rSec}_${cSec}_${canvaUrl}`;
-
-        mountCanvaIframeOnce(canvaUrl);
-        regLayer.classList.toggle('active', _activeSlide === 'registry');
-        canvaLayer.classList.toggle('active', _activeSlide === 'canva');
+        rEl.classList.toggle('active', item.kind === 'registry');
+        cEl.classList.toggle('active', item.kind === 'canva');
+        vEl.classList.toggle('active', item.kind === 'video');
         updateHeaderTitle();
 
-        if (_rotationKey !== key || !_rotationTimer) {
+        if (item.kind !== 'video') {
+          clearVideoLayer();
+          if (_playlist.length > 1) {
+            const delaySec = item.kind === 'registry'
+              ? Math.max(5, Number(_lastCfg?.registry_seconds) || 10)
+              : Math.max(10, Number(_lastCfg?.canva_seconds) || 45);
+            _rotationTimer = setTimeout(advancePlaylist, delaySec * 1000);
+          }
+          return;
+        }
+
+        // Riproduzione Video (MP4 nativo autoplay muted oppure YouTube/Drive embed)
+        const v = item.video;
+        const singleVideoOnly = _playlist.length === 1;
+        if (v.type === 'mp4') {
+          const durSec = Number(v.duration_seconds) || 0;
+          vEl.innerHTML = `
+            <div class="board-video-wrap">
+              <video class="board-video-el" src="${escHtml(v.url)}" autoplay muted playsinline ${singleVideoOnly ? 'loop' : ''}></video>
+            </div>`;
+          const vidEl = vEl.querySelector('video');
+          if (vidEl) {
+            vidEl.muted = true;
+            vidEl.play().catch(() => {});
+            if (!singleVideoOnly) {
+              vidEl.onended = () => advancePlaylist();
+              vidEl.onerror = () => { _rotationTimer = setTimeout(advancePlaylist, 2500); };
+              if (durSec > 0) {
+                _rotationTimer = setTimeout(advancePlaylist, durSec * 1000);
+              }
+            }
+          }
+        } else {
+          // YouTube / Google Drive iframe
+          vEl.innerHTML = `<iframe class="canva-iframe" src="${escHtml(v.url)}" allowfullscreen allow="fullscreen; autoplay" title="${escHtml(v.title || 'Video')}"></iframe>`;
+          if (!singleVideoOnly) {
+            const durSec = Math.max(10, Number(v.duration_seconds) || 30);
+            _rotationTimer = setTimeout(advancePlaylist, durSec * 1000);
+          }
+        }
+      }
+
+      function applyLayerVisibility(mode, cfg) {
+        const regLayer = document.getElementById('layer-registry');
+        const canvaLayer = document.getElementById('layer-canva');
+        const videoLayer = document.getElementById('layer-video');
+        if (!regLayer || !canvaLayer || !videoLayer) return;
+
+        const activeVideos = (cfg.videos || []).filter(v => v && v.active !== false && v.url);
+        const rSec = Math.max(5, Number(cfg.registry_seconds) || 10);
+        const cSec = Math.max(10, Number(cfg.canva_seconds) || 45);
+        const canvaUrl = cfg.canva_url || '';
+
+        const nextPlaylist = [];
+        if (mode === 'registry') {
+          nextPlaylist.push({ kind: 'registry' });
+          unmountCanvaIframe();
+        } else if (mode === 'canva') {
+          mountCanvaIframeOnce(canvaUrl);
+          nextPlaylist.push({ kind: 'canva' });
+        } else if (mode === 'videos') {
+          unmountCanvaIframe();
+          if (activeVideos.length) {
+            activeVideos.forEach(v => nextPlaylist.push({ kind: 'video', video: v }));
+          } else {
+            nextPlaylist.push({ kind: 'registry' });
+          }
+        } else {
+          // Modalità 'both' (Rotazione completa): Canva -> Registro -> Video 1 -> Video 2 ...
+          mountCanvaIframeOnce(canvaUrl);
+          nextPlaylist.push({ kind: 'canva' });
+          nextPlaylist.push({ kind: 'registry' });
+          activeVideos.forEach(v => nextPlaylist.push({ kind: 'video', video: v }));
+        }
+
+        const key = JSON.stringify({
+          mode, rSec, cSec, canvaUrl,
+          vids: activeVideos.map(v => `${v.id}:${v.url}:${v.duration_seconds}:${v.type}`)
+        });
+
+        if (_rotationKey !== key) {
           stopRotation();
           _rotationKey = key;
-          scheduleNextBothStep(rSec, cSec);
+          _playlist = nextPlaylist;
+          _playlistIdx = 0;
+          showCurrentPlaylistItem();
         }
       }
 
       window.addEventListener('message', (ev) => {
         if (ev.origin !== window.location.origin) return;
-        if (ev.data && ev.data.type === 'BACHECA_NEXT_SLIDE' && _lastCfg) {
-          const effMode = modeParam || _lastCfg.mode || 'both';
-          if (effMode !== 'both') return;
-          const rSec = Math.max(5, Number(_lastCfg.registry_seconds) || 10);
-          const cSec = Math.max(10, Number(_lastCfg.canva_seconds) || 45);
-          _activeSlide = (_activeSlide === 'registry') ? 'canva' : 'registry';
-          const rEl = document.getElementById('layer-registry');
-          const cEl = document.getElementById('layer-canva');
-          if (rEl && cEl) {
-            rEl.classList.toggle('active', _activeSlide === 'registry');
-            cEl.classList.toggle('active', _activeSlide === 'canva');
-          }
-          updateHeaderTitle();
-          scheduleNextBothStep(rSec, cSec);
+        if (ev.data && ev.data.type === 'BACHECA_NEXT_SLIDE' && _playlist.length > 1) {
+          advancePlaylist();
         }
       });
 
@@ -471,6 +535,7 @@
             <div class="stage-viewport">
               <div class="stage-layer active" id="layer-registry"></div>
               <div class="stage-layer" id="layer-canva"></div>
+              <div class="stage-layer" id="layer-video"></div>
             </div>
           </div>
         `;
@@ -611,8 +676,8 @@
           </div>
         `;
 
-        // Applica modalità attiva (Solo Registro / Solo Canva / Entrambe continuo senza ricaricare Canva)
-        applyLayerVisibility(effectiveMode, cfg.registry_seconds, cfg.canva_seconds, cfg.canva_url);
+        // Applica modalità attiva (Solo Registro / Solo Canva / Solo Video / Rotazione completa)
+        applyLayerVisibility(effectiveMode, cfg);
       }
 
       Engine.onAuth((u) => {
