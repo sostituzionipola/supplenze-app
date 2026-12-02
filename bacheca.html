@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Bacheca Proiezione — I.C. "Padre A. Gemelli"</title>
+  <meta name="robots" content="noindex, nofollow"/>
+  <meta name="theme-color" content="#0b1120"/>
+  <link rel="icon" href="favicon.ico?v=10"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png?v=10"/>
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.2/firebase-firestore-compat.js"></script>
+  <script src="js/firebase-config.js?v=2.0"></script>
+  <script src="js/utils.js?v=2.9"></script>
+  <script src="js/engine.js?v=3.4"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; min-height: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0b1120; color: #f8fafc; -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── GATE / LOGIN BACHECA ── */
+    .gate-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 24px; background: radial-gradient(ellipse at top, #1e293b 0%, #0b1120 70%);
+    }
+    .gate-card {
+      width: 100%; max-width: 440px; background: #111827; border: 1px solid #334155;
+      border-radius: 18px; padding: 32px 28px; text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .gate-logo {
+      width: 68px; height: 68px; object-fit: contain; margin: 0 auto 14px; display: block;
+    }
+    .gate-title { font-size: 20px; font-weight: 800; color: #f8fafc; margin-bottom: 6px; }
+    .gate-sub { font-size: 13.5px; color: #cbd5e1; line-height: 1.5; margin-bottom: 22px; }
+    .gate-btn {
+      width: 100%; min-height: 48px; padding: 0 18px; border-radius: 10px; border: 1px solid #cbd5e1;
+      background: #ffffff; color: #0f172a; font-size: 14px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .gate-btn:hover { background: #f1f5f9; }
+    .gate-err {
+      margin-top: 14px; padding: 10px 12px; border-radius: 8px;
+      background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(248, 113, 113, 0.45);
+      color: #fecaca; font-size: 13px; display: none;
+    }
+
+    /* ── LAYOUT CON HEADER FISSO SEMPRE VISIBILE ── */
+    #board-root { width: 100%; height: 100%; }
+    .board-frame {
+      width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden;
+      background: #0b1120;
+    }
+    .board-header {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 12px;
+      padding: 10px 20px; background: #111827; border-bottom: 2px solid #334155; flex-shrink: 0;
+      z-index: 10;
+    }
+    .board-brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 1; }
+    .board-brand-logo {
+      width: clamp(32px, 3.4vw, 44px); height: clamp(32px, 3.4vw, 44px); object-fit: contain; flex-shrink: 0; border-radius: 8px;
+    }
+    .board-school {
+      font-size: clamp(10px, 1.05vw, 12.5px); font-weight: 700; color: #94a3b8;
+      letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .board-title {
+      font-size: clamp(14px, 1.75vw, 20px); font-weight: 900; color: #f8fafc;
+      letter-spacing: -0.02em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .board-meta { display: flex; align-items: center; gap: clamp(6px, 1vw, 12px); flex-wrap: nowrap; flex-shrink: 0; }
+    .board-date-pill {
+      padding: 6px 12px; border-radius: 10px; background: #1e293b; border: 1px solid #475569;
+      font-size: clamp(11px, 1.15vw, 14px); font-weight: 800; color: #f8fafc;
+      text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;
+    }
+    .board-clock {
+      font-size: clamp(14px, 1.55vw, 19px); font-weight: 800; color: #e2e8f0;
+      font-variant-numeric: tabular-nums; white-space: nowrap; text-align: center;
+    }
+    .board-live-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+      background: rgba(22, 163, 74, 0.22); border: 1px solid rgba(74, 222, 128, 0.5);
+      color: #86efac; font-size: clamp(10px, 0.95vw, 12px); font-weight: 800; letter-spacing: 0.04em; white-space: nowrap;
+    }
+    .board-live-pill.sandbox {
+      background: rgba(217, 119, 6, 0.25); border-color: rgba(251, 191, 36, 0.55); color: #fde68a;
+    }
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #4ade80;
+    }
+
+    /* ── STAGE MULTI-LAYER SOTTO L'HEADER ── */
+    .stage-viewport {
+      position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; background: #0b1120;
+    }
+    .stage-layer {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      opacity: 0; pointer-events: none; transition: opacity 0.6s ease;
+    }
+    .stage-layer.active {
+      opacity: 1; pointer-events: auto; z-index: 2;
+    }
+    .canva-iframe {
+      width: 100%; height: 100%; border: none; display: block; background: #0b1120;
+    }
+
+    /* ── CONTENUTO REGISTRO OPERATIVO ── */
+    .board-shell {
+      height: 100%; width: 100%; display: flex; flex-direction: column; overflow-y: auto;
+      background: linear-gradient(180deg, #0f172a 0%, #0b1120 100%);
+    }
+    .board-body {
+      flex: 1; padding: 18px 24px 20px; display: grid; gap: 20px;
+      grid-template-columns: 1fr; align-content: start;
+    }
+    .board-body.with-events {
+      grid-template-columns: minmax(0, 2.2fr) minmax(290px, 1fr);
+    }
+
+    .panel {
+      background: #111827; border: 1px solid #334155; border-radius: 16px; overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .panel-head {
+      padding: 12px 18px; background: #1e293b; border-bottom: 1px solid #334155;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .panel-title { font-size: 15px; font-weight: 800; color: #f8fafc; display: flex; align-items: center; gap: 8px; }
+    .panel-badge {
+      padding: 3px 10px; border-radius: 999px; background: #312e81; color: #e0e7ff;
+      font-size: 12px; font-weight: 700;
+    }
+
+    .reg-table-wrap { width: 100%; overflow-x: auto; }
+    table.board-table { width: 100%; border-collapse: collapse; }
+    table.board-table th {
+      text-align: left; padding: 11px 14px; font-size: 12px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.05em; color: #cbd5e1;
+      background: #0f172a; border-bottom: 2px solid #334155;
+    }
+    table.board-table td {
+      padding: 12px 14px; font-size: 15px; color: #f8fafc; border-bottom: 1px solid #1e293b;
+      vertical-align: middle;
+    }
+    table.board-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.35); }
+    table.board-table tr:last-child td { border-bottom: none; }
+
+    .hour-pill {
+      display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+      min-width: 66px; padding: 5px 8px; border-radius: 10px;
+      background: #4f46e5; color: #ffffff; font-weight: 900; line-height: 1.15;
+    }
+    .hour-pill small { font-size: 10.5px; font-weight: 600; color: #e0e7ff; }
+
+    .class-pill {
+      display: inline-block; padding: 5px 11px; border-radius: 8px;
+      background: #1e293b; border: 1px solid #475569; color: #f8fafc;
+      font-weight: 800; font-size: 15px; white-space: nowrap;
+    }
+    .absent-name { font-weight: 700; font-size: 15.5px; color: #f8fafc; }
+
+    .sub-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .sub-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 9px;
+      background: rgba(22, 163, 74, 0.22); border: 1px solid rgba(74, 222, 128, 0.45);
+      color: #dcfce7; font-weight: 800; font-size: 14.5px;
+    }
+    .sub-role {
+      font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px;
+      background: rgba(15, 23, 42, 0.55); color: #cbd5e1;
+    }
+    .sub-missing {
+      display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 9px;
+      background: rgba(217, 119, 6, 0.24); border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fef3c7; font-weight: 700; font-size: 13.5px;
+    }
+
+    .empty-board {
+      padding: 44px 24px; text-align: center;
+    }
+    .empty-board-icon { font-size: 46px; margin-bottom: 10px; }
+    .empty-board-title { font-size: 19px; font-weight: 800; color: #f8fafc; margin-bottom: 6px; }
+    .empty-board-sub { font-size: 14px; color: #cbd5e1; }
+
+    .events-stack { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .ev-item {
+      padding: 13px 14px; border-radius: 12px; background: #1e293b;
+      border-left: 4px solid #6366f1; display: flex; flex-direction: column; gap: 6px;
+    }
+    .ev-item-title { font-size: 15.5px; font-weight: 800; color: #f8fafc; line-height: 1.25; }
+    .ev-item-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12.5px; color: #cbd5e1; font-weight: 600; }
+    .ev-item-space {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+      background: #312e81; color: #e0e7ff; font-size: 12px; font-weight: 700;
+    }
+
+    .board-footer {
+      padding: 9px 24px; background: #0f172a; border-top: 1px solid #1e293b; flex-shrink: 0;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      font-size: 12px; color: #94a3b8;
+    }
+
+    @media (max-width: 960px) {
+      .board-body.with-events { grid-template-columns: 1fr; }
+      .board-header { padding: 8px 12px; gap: 8px; }
+      .board-body { padding: 12px; gap: 14px; }
+      table.board-table th, table.board-table td { padding: 9px 10px; font-size: 13.5px; }
+      .hour-pill { min-width: 56px; padding: 4px 6px; font-size: 12.5px; }
+      .class-pill { padding: 4px 8px; font-size: 13px; }
+      .sub-chip { font-size: 13px; padding: 4px 8px; }
+    }
+    @media (max-width: 540px) {
+      .board-header { flex-wrap: wrap; padding: 8px 10px; }
+      .board-meta { width: 100%; justify-content: space-between; }
+      .board-date-pill { font-size: 11px; padding: 4px 8px; }
+      .board-body { padding: 10px; }
+      table.board-table thead { display: none; }
+      table.board-table, table.board-table tbody, table.board-table tr, table.board-table td { display: block; width: 100% !important; }
+      table.board-table tr { padding: 10px 12px; border-bottom: 1px solid #334155; }
+      table.board-table td { border: none; padding: 3px 0; }
+      .board-footer { padding: 8px 12px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="board-root">
+    <div class="gate-wrap">
+      <div class="gate-card">
+        <img src="assets/logo-icon.png?v=9" alt="Logo" class="gate-logo"/>
+        <div class="gate-title">Caricamento Bacheca...</div>
+        <div class="gate-sub">Connessione al Registro Operativo in tempo reale</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const ROLE_LABELS_SUB = {
+        compresenza: 'Compresenza',
+        compresenza_altre: 'Compres. Altre Sez.',
+        disposizione: 'A Disposizione',
+        eccedente: 'Eccedente',
+        oltre5ore: 'Oltre 5 Ore'
+      };
+
+      const sp = new URLSearchParams(window.location.search);
+      const urlToken = (sp.get('k') || '').trim();
+      const fixedDate = /^\d{4}-\d{2}-\d{2}$/.test(sp.get('date') || '') ? sp.get('date') : null;
+      const fixedYearId = sp.get('year_id') || null;
+      const isPreview = sp.get('preview') === '1';
+      const showEventsParam = sp.get('show_events');
+      const modeParam = ['registry', 'canva', 'both'].includes(sp.get('mode') || '') ? sp.get('mode') : null;
+
+      let _authUser = null;
+      let _dbReady = false;
+      let _currentDate = fixedDate || getTodayLocal();
+      let _stageBuilt = false;
+      let _currentCanvaSrc = '';
+      let _rotationTimer = null;
+      let _rotationKey = '';
+      let _activeSlide = 'canva'; // In modalità 'both' parte da Canva così il clic iniziale Play è immediato
+      let _lastCfg = null;
+
+      function getTodayLocal() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      function formatLongDate(ymd) {
+        const d = new Date(ymd + 'T12:00:00');
+        return d.toLocaleDateString('it-IT', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+      }
+
+      function formatNowTime() {
+        return new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function formatHoursArray(hours) {
+        if (!Array.isArray(hours) || !hours.length) return '';
+        const sorted = [...hours].map(Number).filter(h => !isNaN(h)).sort((a, b) => a - b);
+        if (!sorted.length) return '';
+        return `${String(sorted[0]).padStart(2, '0')}:00–${String(sorted[sorted.length - 1] + 1).padStart(2, '0')}:00`;
+      }
+
+      function isAuthorized() {
+        const cfg = Engine.getBoardConfig ? Engine.getBoardConfig() : { token: '' };
+        if (urlToken && cfg.token && urlToken === cfg.token) return true;
+        if (_authUser && (_authUser.email || '').toLowerCase().endsWith('@padregemelli.net')) return true;
+        if (isPreview && localStorage.getItem('sg_token')) return true;
+        return false;
+      }
+
+      function stopRotation() {
+        if (_rotationTimer) {
+          clearTimeout(_rotationTimer);
+          _rotationTimer = null;
+        }
+        _rotationKey = '';
+      }
+
+      function updateHeaderTitle() {
+        const titleEl = document.getElementById('board-header-title');
+        if (!titleEl || !_lastCfg) return;
+        const regTitle = _lastCfg.title || 'Registro Operativo Sostituzioni';
+        titleEl.textContent = (_activeSlide === 'canva') ? "Bacheca d'Istituto" : regTitle;
+      }
+
+      function mountCanvaIframeOnce(url) {
+        const canvaLayer = document.getElementById('layer-canva');
+        if (!canvaLayer) return;
+        if (!url) {
+          _currentCanvaSrc = '';
+          canvaLayer.innerHTML = '';
+          return;
+        }
+        // Monta Canva UNA SOLA VOLTA (non la ricarica mai tra un giro e l'altro così non richiede più Play!)
+        if (_currentCanvaSrc !== url || !canvaLayer.querySelector('iframe')) {
+          _currentCanvaSrc = url;
+          canvaLayer.innerHTML = `<iframe class="canva-iframe" src="${escHtml(url)}" allowfullscreen allow="fullscreen; autoplay" title="Presentazione Bacheca Canva"></iframe>`;
+        }
+      }
+
+      function unmountCanvaIframe() {
+        const canvaLayer = document.getElementById('layer-canva');
+        if (canvaLayer) canvaLayer.innerHTML = '';
+        _currentCanvaSrc = '';
+      }
+
+      function scheduleNextBothStep(regSec, canvaSec) {
+        if (_rotationTimer) clearTimeout(_rotationTimer);
+        const delaySec = (_activeSlide === 'registry') ? regSec : canvaSec;
+        _rotationTimer = setTimeout(() => {
+          _activeSlide = (_activeSlide === 'registry') ? 'canva' : 'registry';
+          const rEl = document.getElementById('layer-registry');
+          const cEl = document.getElementById('layer-canva');
+          if (rEl && cEl) {
+            rEl.classList.toggle('active', _activeSlide === 'registry');
+            cEl.classList.toggle('active', _activeSlide === 'canva');
+          }
+          updateHeaderTitle();
+          scheduleNextBothStep(regSec, canvaSec);
+        }, delaySec * 1000);
+      }
+
+      function applyLayerVisibility(mode, regSec, canvaSec, canvaUrl) {
+        const regLayer = document.getElementById('layer-registry');
+        const canvaLayer = document.getElementById('layer-canva');
+        if (!regLayer || !canvaLayer) return;
+
+        if (mode === 'registry') {
+          stopRotation();
+          _activeSlide = 'registry';
+          regLayer.classList.add('active');
+          canvaLayer.classList.remove('active');
+          unmountCanvaIframe();
+          updateHeaderTitle();
+          return;
+        }
+
+        if (mode === 'canva') {
+          stopRotation();
+          _activeSlide = 'canva';
+          mountCanvaIframeOnce(canvaUrl);
+          canvaLayer.classList.add('active');
+          regLayer.classList.remove('active');
+          updateHeaderTitle();
+          return;
+        }
+
+        // Modalità 'both': mantiene Canva sempre montata in memoria e alterna Canva (canvaSec) <-> Registro (regSec)
+        const rSec = Math.max(5, Number(regSec) || 15);
+        const cSec = Math.max(10, Number(canvaSec) || 45);
+        const key = `${rSec}_${cSec}_${canvaUrl}`;
+
+        mountCanvaIframeOnce(canvaUrl);
+        regLayer.classList.toggle('active', _activeSlide === 'registry');
+        canvaLayer.classList.toggle('active', _activeSlide === 'canva');
+        updateHeaderTitle();
+
+        if (_rotationKey !== key || !_rotationTimer) {
+          stopRotation();
+          _rotationKey = key;
+          scheduleNextBothStep(rSec, cSec);
+        }
+      }
+
+      window.addEventListener('message', (ev) => {
+        if (ev.origin !== window.location.origin) return;
+        if (ev.data && ev.data.type === 'BACHECA_NEXT_SLIDE' && _lastCfg) {
+          const effMode = modeParam || _lastCfg.mode || 'registry';
+          if (effMode !== 'both') return;
+          const rSec = Math.max(5, Number(_lastCfg.registry_seconds) || 15);
+          const cSec = Math.max(10, Number(_lastCfg.canva_seconds) || 45);
+          _activeSlide = (_activeSlide === 'registry') ? 'canva' : 'registry';
+          const rEl = document.getElementById('layer-registry');
+          const cEl = document.getElementById('layer-canva');
+          if (rEl && cEl) {
+            rEl.classList.toggle('active', _activeSlide === 'registry');
+            cEl.classList.toggle('active', _activeSlide === 'canva');
+          }
+          updateHeaderTitle();
+          scheduleNextBothStep(rSec, cSec);
+        }
+      });
+
+      function renderGate(errorMsg = '') {
+        stopRotation();
+        _stageBuilt = false;
+        _currentCanvaSrc = '';
+        const root = document.getElementById('board-root');
+        root.innerHTML = `
+          <div class="gate-wrap">
+            <div class="gate-card">
+              <img src="assets/logo-icon.png?v=9" alt="Logo I.C. Padre A. Gemelli" class="gate-logo"/>
+              <div class="gate-title">📺 Bacheca Privata Scolastica</div>
+              <div class="gate-sub">
+                Accesso riservato al personale dell'<strong>I.C. "Padre A. Gemelli"</strong> e all'account di proiezione <code>bacheca.pola@padregemelli.net</code>.
+              </div>
+              <button type="button" class="gate-btn" id="gate-google-btn">
+                <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="18" height="18" alt="Google"/>
+                <span>Accedi con account @padregemelli.net</span>
+              </button>
+              <div class="gate-err" id="gate-err" style="${errorMsg ? 'display:block' : ''}">${escHtml(errorMsg)}</div>
+            </div>
+          </div>
+        `;
+        const btn = document.getElementById('gate-google-btn');
+        if (btn) {
+          btn.onclick = async () => {
+            btn.disabled = true;
+            try {
+              await Engine.loginWithGoogle();
+            } catch (e) {
+              btn.disabled = false;
+              const errEl = document.getElementById('gate-err');
+              if (errEl) {
+                errEl.style.display = 'block';
+                errEl.textContent = e.message || 'Errore accesso Google';
+              }
+            }
+          };
+        }
+      }
+
+      function ensureStage() {
+        if (_stageBuilt && document.getElementById('layer-registry') && document.getElementById('layer-canva')) return;
+        const root = document.getElementById('board-root');
+        root.innerHTML = `
+          <div class="board-frame" id="board-capture-target">
+            <header class="board-header">
+              <div class="board-brand">
+                <img src="assets/logo-icon.png?v=9" alt="Logo" class="board-brand-logo"/>
+                <div>
+                  <div class="board-school" id="board-header-school">I.C. "Padre A. Gemelli"</div>
+                  <div class="board-title" id="board-header-title">Registro Operativo Sostituzioni</div>
+                </div>
+              </div>
+              <div class="board-meta">
+                <div class="board-date-pill" id="board-header-date">${escHtml(formatLongDate(_currentDate))}</div>
+                <div class="board-clock" id="board-live-clock">${escHtml(formatNowTime())}</div>
+                <div class="board-live-pill sandbox" id="board-live-pill" style="display:none;">🧪 SIMULAZIONE</div>
+              </div>
+            </header>
+            <div class="stage-viewport">
+              <div class="stage-layer active" id="layer-registry"></div>
+              <div class="stage-layer" id="layer-canva"></div>
+            </div>
+          </div>
+        `;
+        _stageBuilt = true;
+      }
+
+      function renderBoard() {
+        if (!_dbReady) return;
+        if (!isAuthorized()) {
+          renderGate(urlToken ? 'Link bacheca non valido o revocato. Accedi con l\'account istituzionale.' : '');
+          return;
+        }
+
+        ensureStage();
+        const cfg = Engine.getBoardConfig();
+        _lastCfg = cfg;
+        const effectiveMode = modeParam || cfg.mode || 'registry';
+
+        const years = Engine.getYears() || [];
+        const activeYear = (fixedYearId && years.find(y => String(y.id) === String(fixedYearId)))
+          || years.find(y => y.is_active)
+          || years[years.length - 1];
+        const yearId = activeYear ? activeYear.id : null;
+        const isSandbox = Engine.isSandboxActive && Engine.isSandboxActive();
+
+        // Aggiorna intestazione fissa (sempre visibile sia su Registro sia su Canva!)
+        const schoolEl = document.getElementById('board-header-school');
+        const dateEl = document.getElementById('board-header-date');
+        const liveEl = document.getElementById('board-live-pill');
+        if (schoolEl) schoolEl.innerHTML = `I.C. "Padre A. Gemelli" ${activeYear ? '&bull; A.S. ' + escHtml(activeYear.name) : ''}`;
+        if (dateEl) dateEl.textContent = formatLongDate(_currentDate);
+        if (liveEl) {
+          liveEl.style.display = isSandbox ? 'inline-flex' : 'none';
+        }
+
+        // Aggiorna layer Registro Operativo + Eventi di oggi
+        const regLayer = document.getElementById('layer-registry');
+        const daily = yearId ? Engine.getDailySubstitutions(_currentDate, yearId) : { slots: [] };
+        const slots = (daily.slots || []).slice().sort((a, b) => Number(a.hour) - Number(b.hour) || String(a.class_name || '').localeCompare(String(b.class_name || '')));
+
+        const showEvents = showEventsParam !== null ? (showEventsParam === '1') : (cfg.show_events !== false);
+        const allEvents = (yearId && showEvents) ? (Engine.getEvents(yearId) || []) : [];
+        const todayEvents = allEvents.filter(e => e.date === _currentDate);
+        const classes = yearId ? (Engine.getClasses(yearId) || []) : [];
+        const spaces = Engine.getSpaces ? Engine.getSpaces(true) : [];
+
+        const hasEventsPanel = showEvents && todayEvents.length > 0;
+        const coveredCount = slots.filter(s => (s.existing_substitutions || []).some(sub => sub.substitute_teacher_id && sub.status !== 'rejected')).length;
+
+        const rowsHtml = slots.map(slot => {
+          const h = Number(slot.hour);
+          const hourNum = h >= 8 ? (h - 7) : h;
+          const activeSubs = (slot.existing_substitutions || []).filter(sub => sub.substitute_teacher_id && sub.status !== 'rejected');
+          const subsHtml = activeSubs.length > 0
+            ? activeSubs.map(sub => {
+                const roleLabel = ROLE_LABELS_SUB[sub.sub_role] || '';
+                return `<span class="sub-chip"><span>${escHtml(sub.substitute_teacher_name || '—')}</span>${roleLabel ? `<span class="sub-role">${escHtml(roleLabel)}</span>` : ''}</span>`;
+              }).join('')
+            : `<span class="sub-missing">⏳ Da assegnare</span>`;
+
+          return `
+            <tr>
+              <td style="width:92px;">
+                <span class="hour-pill">
+                  <span>${hourNum}ª ora</span>
+                  <small>${h}:00–${h + 1}:00</small>
+                </span>
+              </td>
+              <td style="width:96px;"><span class="class-pill">${escHtml(slot.class_name || '—')}</span></td>
+              <td><span class="absent-name">${escHtml(slot.absent_teacher_name || '—')}</span></td>
+              <td><div class="sub-list">${subsHtml}</div></td>
+            </tr>`;
+        }).join('');
+
+        const eventsHtml = todayEvents.map(ev => {
+          const clsNames = (Array.isArray(ev.class_ids) ? ev.class_ids : [])
+            .map(id => classes.find(c => c.id == id)?.name).filter(Boolean).join(', ');
+          const spObj = ev.space_id ? spaces.find(s => String(s.id) === String(ev.space_id)) : null;
+          const spName = spObj?.name || ev.space_name || '';
+          const timeText = ev.time_range || formatHoursArray(ev.hours) || '';
+          return `
+            <div class="ev-item">
+              <div class="ev-item-title">${escHtml(ev.title)}</div>
+              <div class="ev-item-meta">
+                ${timeText ? `<span>🕒 ${escHtml(timeText)}</span>` : ''}
+                ${clsNames ? `<span>🏢 ${escHtml(clsNames)}</span>` : ''}
+                ${spName ? `<span class="ev-item-space">🏫 ${escHtml(spName)}</span>` : ''}
+              </div>
+            </div>`;
+        }).join('');
+
+        regLayer.innerHTML = `
+          <div class="board-shell">
+            <main class="board-body ${hasEventsPanel ? 'with-events' : ''}">
+              <section class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">📋 Sostituzioni del Giorno</div>
+                  <div class="panel-badge">${slots.length === 0 ? 'Nessuna variazione' : `${coveredCount} / ${slots.length} coperte`}</div>
+                </div>
+                ${slots.length === 0 ? `
+                  <div class="empty-board">
+                    <div class="empty-board-icon">✅</div>
+                    <div class="empty-board-title">Nessuna sostituzione prevista per oggi</div>
+                    <div class="empty-board-sub">Le lezioni si svolgono secondo il regolare orario scolastico.</div>
+                  </div>
+                ` : `
+                  <div class="reg-table-wrap">
+                    <table class="board-table">
+                      <thead>
+                        <tr>
+                          <th>Ora</th>
+                          <th>Classe</th>
+                          <th>Docente Assente</th>
+                          <th>Sostituto Assegnato</th>
+                        </tr>
+                      </thead>
+                      <tbody>${rowsHtml}</tbody>
+                    </table>
+                  </div>
+                `}
+              </section>
+
+              ${hasEventsPanel ? `
+                <aside class="panel">
+                  <div class="panel-head">
+                    <div class="panel-title">📅 Eventi di Oggi</div>
+                    <div class="panel-badge">${todayEvents.length}</div>
+                  </div>
+                  <div class="events-stack">${eventsHtml}</div>
+                </aside>
+              ` : ''}
+            </main>
+
+            <footer class="board-footer">
+              <span>Bacheca privata di plesso &bull; Aggiornamento automatico in tempo reale</span>
+              <span>Ultimo sync: <strong id="board-last-sync">${escHtml(formatNowTime())}</strong></span>
+            </footer>
+          </div>
+        `;
+
+        // Applica modalità attiva (Solo Registro / Solo Canva / Entrambe continuo senza ricaricare Canva)
+        applyLayerVisibility(effectiveMode, cfg.registry_seconds, cfg.canva_seconds, cfg.canva_url);
+      }
+
+      Engine.onAuth((u) => {
+        _authUser = u;
+        if (_dbReady) renderBoard();
+      });
+
+      Engine.init(() => {
+        _dbReady = true;
+        renderBoard();
+      });
+
+      setInterval(() => {
+        const clk = document.getElementById('board-live-clock');
+        if (clk) clk.textContent = formatNowTime();
+        if (!fixedDate) {
+          const today = getTodayLocal();
+          if (today !== _currentDate) {
+            _currentDate = today;
+            renderBoard();
+          }
+        }
+      }, 30000);
+    })();
+  </script>
+</body>
+</html>

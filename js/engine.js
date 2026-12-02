@@ -24,10 +24,36 @@ const Engine = (() => {
     notifications: [],
     logs: [],
     long_term_assignments: [],
-    school_events: []
+    school_events: [],
+    spaces: [],
+    space_bookings: [],
+    board_config: []
   };
 
-  const ROLE_LEVELS = { admin_master: 100, admin: 50, director: 30, secretary: 20, teacher: 10 };
+  const BACHECA_EMAIL = 'bacheca.pola@padregemelli.net';
+
+  const DEFAULT_SPACES = [
+    { id: 'sp_aula_magna', name: 'Aula Magna', category: 'Aula', sort_order: 1, active: true },
+    { id: 'sp_aula_indaco', name: 'Aula Indaco', category: 'Aula', sort_order: 2, active: true },
+    { id: 'sp_aula_arancione', name: 'Aula Arancione', category: 'Aula', sort_order: 3, active: true },
+    { id: 'sp_aula_verde', name: 'Aula Verde', category: 'Aula', sort_order: 4, active: true },
+    { id: 'sp_aula_multimediale', name: 'Aula Multimediale', category: 'Aula', sort_order: 5, active: true },
+    { id: 'sp_lim_piano_terra', name: 'LIM Piano Terra', category: 'LIM', sort_order: 6, active: true },
+    { id: 'sp_lim_primo_piano', name: 'LIM Primo Piano', category: 'LIM', sort_order: 7, active: true },
+    { id: 'sp_lab_scienze', name: 'Laboratorio Scienze', category: 'Laboratorio', sort_order: 8, active: true },
+    { id: 'sp_lab_informatica', name: 'Laboratorio Informatica', category: 'Laboratorio', sort_order: 9, active: true },
+    { id: 'sp_aula_lettura', name: 'Aula Lettura', category: 'Aula', sort_order: 10, active: true },
+    { id: 'sp_aula_piano_terra_1', name: 'Aula Piano Terra 1', category: 'Aula', sort_order: 11, active: true },
+    { id: 'sp_aula_piano_terra_2', name: 'Aula Piano Terra 2', category: 'Aula', sort_order: 12, active: true },
+    { id: 'sp_spazio_ascolto', name: 'Spazio Ascolto', category: 'Spazio', sort_order: 13, active: true },
+    { id: 'sp_aula_musica', name: 'Aula Musica', category: 'Aula', sort_order: 14, active: true },
+    { id: 'sp_carrello_pc_1', name: 'Carrello PC 1', category: 'Carrello', sort_order: 15, active: true },
+    { id: 'sp_carrello_pc_2', name: 'Carrello PC 2', category: 'Carrello', sort_order: 16, active: true },
+    { id: 'sp_carrello_tablet', name: 'Carrello Tablet', category: 'Carrello', sort_order: 17, active: true },
+    { id: 'sp_spazio_agora', name: 'Spazio AGORÀ', category: 'Spazio', sort_order: 18, active: true }
+  ];
+
+  const ROLE_LEVELS = { admin_master: 100, admin: 50, director: 30, secretary: 20, teacher: 10, bacheca: 5 };
 
   let _db = { ...INITIAL_DB };
   let _sandboxDb = null;
@@ -147,7 +173,10 @@ const Engine = (() => {
       notifications: [],
       logs: [],
       long_term_assignments: [],
-      school_events: []
+      school_events: [],
+      spaces: DEFAULT_SPACES.map(s => ({ ...s })),
+      space_bookings: [],
+      board_config: [...(_db.board_config || [])]
     };
 
     localStorage.setItem('sg_sandbox_active', 'true');
@@ -171,7 +200,7 @@ const Engine = (() => {
     const collections = [
       'school_years', 'users', 'teachers', 'classes', 'schedule', 
       'absences', 'trips', 'substitutions', 'notifications', 'logs', 'long_term_assignments',
-      'school_events'
+      'school_events', 'spaces', 'space_bookings', 'board_config'
     ];
 
     try {
@@ -378,6 +407,29 @@ const Engine = (() => {
       }
 
       const currentDb = _getActiveDb();
+
+      // Account dedicato Bacheca (sola lettura, mai censito tra i docenti)
+      if (email.toLowerCase().trim() === BACHECA_EMAIL) {
+        const existingBacheca = currentDb.users.find(u => (u.email || '').toLowerCase().trim() === BACHECA_EMAIL);
+        if (existingBacheca) {
+          return { token: existingBacheca.id || 'bacheca', user: { ...existingBacheca, role: 'bacheca', teacher: null } };
+        }
+        const bachecaUser = {
+          username: 'bacheca.pola',
+          name: 'Bacheca Scuola',
+          role: 'bacheca',
+          teacher_id: null,
+          email: BACHECA_EMAIL,
+          created_at: new Date().toISOString()
+        };
+        try {
+          const docRef = await db.collection('users').add(bachecaUser);
+          return { token: docRef.id, user: { ...bachecaUser, id: docRef.id, teacher: null } };
+        } catch (e) {
+          return { token: 'bacheca', user: { ...bachecaUser, id: 'bacheca', teacher: null } };
+        }
+      }
+
       const teacher = currentDb.teachers.find(t => t.email && t.email.toLowerCase() === email.toLowerCase());
       const adminUser = currentDb.users.find(u => u.email && u.email.toLowerCase() === email.toLowerCase());
       
@@ -1211,6 +1263,427 @@ const Engine = (() => {
         password: newPw
       });
       return { ok: true };
+    },
+
+    // ── SPAZI SCOLASTICI & PRENOTAZIONI ──
+    getDefaultSpaces: () => DEFAULT_SPACES.map(s => ({ ...s })),
+    getBachecaEmail: () => BACHECA_EMAIL,
+
+    getSpaces: (includeInactive = false) => {
+      const currentDb = _getActiveDb();
+      const raw = (currentDb.spaces && currentDb.spaces.length > 0)
+        ? currentDb.spaces
+        : DEFAULT_SPACES;
+      return raw
+        .filter(s => includeInactive || s.active !== false)
+        .map(s => ({ ...s }))
+        .sort((a, b) => (Number(a.sort_order || 999) - Number(b.sort_order || 999)) || String(a.name || '').localeCompare(String(b.name || '')));
+    },
+
+    ensureDefaultSpaces: async () => {
+      if (isSandboxActive()) {
+        const sDb = _getActiveDb();
+        if (!sDb.spaces || sDb.spaces.length === 0) {
+          sDb.spaces = DEFAULT_SPACES.map(s => ({ ...s }));
+          _saveSandbox(sDb);
+        }
+        return sDb.spaces;
+      }
+      if (_db.spaces && _db.spaces.length > 0) return _db.spaces;
+      const nowIso = new Date().toISOString();
+      const batch = db.batch();
+      DEFAULT_SPACES.forEach(s => {
+        const ref = db.collection('spaces').doc(String(s.id));
+        batch.set(ref, {
+          name: s.name,
+          category: s.category || 'Spazio',
+          sort_order: Number(s.sort_order || 99),
+          active: true,
+          created_at: nowIso,
+          updated_at: nowIso
+        });
+      });
+      await batch.commit();
+      return DEFAULT_SPACES.map(s => ({ ...s }));
+    },
+
+    addSpace: async (spaceData) => {
+      const name = String(spaceData?.name || '').trim();
+      if (!name) throw new Error('Il nome dello spazio è obbligatorio.');
+      await api.ensureDefaultSpaces();
+      const existing = api.getSpaces(true);
+      const maxOrder = existing.reduce((m, s) => Math.max(m, Number(s.sort_order || 0)), 0);
+      const nowIso = new Date().toISOString();
+      const id = 'sp_' + Date.now();
+      const newSpace = {
+        id,
+        name,
+        category: String(spaceData?.category || 'Spazio').trim() || 'Spazio',
+        sort_order: spaceData?.sort_order != null ? Number(spaceData.sort_order) : (maxOrder + 1),
+        active: spaceData?.active !== false,
+        created_at: nowIso,
+        updated_at: nowIso
+      };
+      if (isSandboxActive()) {
+        const sDb = _getActiveDb();
+        sDb.spaces = sDb.spaces || [];
+        sDb.spaces.push(newSpace);
+        _saveSandbox(sDb);
+        return newSpace;
+      }
+      const { id: docId, ...payload } = newSpace;
+      await db.collection('spaces').doc(docId).set(payload);
+      return newSpace;
+    },
+
+    updateSpace: async (id, updates) => {
+      if (!id) throw new Error('ID spazio mancante.');
+      await api.ensureDefaultSpaces();
+      const clean = { updated_at: new Date().toISOString() };
+      if (updates?.name !== undefined) {
+        const n = String(updates.name).trim();
+        if (!n) throw new Error('Il nome dello spazio non può essere vuoto.');
+        clean.name = n;
+      }
+      if (updates?.category !== undefined) clean.category = String(updates.category || 'Spazio').trim() || 'Spazio';
+      if (updates?.sort_order !== undefined) clean.sort_order = Number(updates.sort_order) || 99;
+      if (updates?.active !== undefined) clean.active = Boolean(updates.active);
+
+      if (isSandboxActive()) {
+        const sDb = _getActiveDb();
+        const idx = (sDb.spaces || []).findIndex(s => String(s.id) === String(id));
+        if (idx !== -1) {
+          sDb.spaces[idx] = { ...sDb.spaces[idx], ...clean };
+          _saveSandbox(sDb);
+        }
+        return { ok: true };
+      }
+      await db.collection('spaces').doc(String(id)).set(clean, { merge: true });
+      return { ok: true };
+    },
+
+    deleteSpace: async (id) => {
+      if (!id) throw new Error('ID spazio mancante.');
+      await api.ensureDefaultSpaces();
+      if (isSandboxActive()) {
+        const sDb = _getActiveDb();
+        sDb.spaces = (sDb.spaces || []).filter(s => String(s.id) !== String(id));
+        _saveSandbox(sDb);
+        return { ok: true };
+      }
+      await db.collection('spaces').doc(String(id)).delete();
+      return { ok: true };
+    },
+
+    getSpaceBookings: (filters = {}) => {
+      const currentDb = _getActiveDb();
+      const list = currentDb.space_bookings || [];
+      return list
+        .filter(b => {
+          if (filters.yearId && Number(b.school_year_id) !== Number(filters.yearId)) return false;
+          if (filters.spaceId && String(b.space_id) !== String(filters.spaceId)) return false;
+          if (filters.date && b.date !== filters.date) return false;
+          if (filters.startDate && b.date < filters.startDate) return false;
+          if (filters.endDate && b.date > filters.endDate) return false;
+          if (filters.eventId && String(b.event_id || '') !== String(filters.eventId)) return false;
+          return true;
+        })
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (Number(a.hour || 0) - Number(b.hour || 0)));
+    },
+
+    addSpaceBookings: async (payload) => {
+      const spaceId = String(payload?.space_id || '').trim();
+      const dateStr = String(payload?.date || '').trim();
+      const rawHours = Array.isArray(payload?.hours) ? payload.hours : (payload?.hour != null ? [payload.hour] : []);
+      const hours = [...new Set(rawHours.map(h => Number(h)).filter(h => Number.isInteger(h) && h >= 8 && h <= 15))].sort((a, b) => a - b);
+
+      if (!spaceId) throw new Error('Seleziona uno spazio.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) throw new Error('Data non valida.');
+      if (!hours.length) throw new Error('Seleziona almeno una fascia oraria (8-16).');
+
+      const bypassTwoWeeks = Boolean(payload?.bypass_two_week_limit);
+      if (!bypassTwoWeeks) {
+        const now = new Date();
+        const toYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const todayStr = toYmd(now);
+        const maxDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14);
+        const maxStr = toYmd(maxDate);
+        const dayNum = new Date(dateStr + 'T12:00:00').getDay();
+
+        if (dayNum === 0 || dayNum === 6) {
+          throw new Error('Le prenotazioni ordinarie sono consentite solo dal Lunedì al Venerdì.');
+        }
+        if (dateStr < todayStr) {
+          throw new Error('Non è possibile prenotare uno spazio in una data passata.');
+        }
+        if (dateStr > maxStr) {
+          throw new Error('Non è possibile prenotare uno spazio oltre 2 settimane (14 giorni) da oggi.');
+        }
+      }
+
+      const spaces = api.getSpaces(true);
+      const spaceObj = spaces.find(s => String(s.id) === spaceId);
+      const spaceName = String(payload?.space_name || spaceObj?.name || spaceId).trim();
+      const safeSpace = spaceId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const nowIso = new Date().toISOString();
+
+      const buildRecord = (h) => ({
+        id: `bk_${safeSpace}_${dateStr}_${h}`,
+        space_id: spaceId,
+        space_name: spaceName,
+        date: dateStr,
+        hour: h,
+        school_year_id: payload?.school_year_id != null ? Number(payload.school_year_id) : null,
+        class_id: payload?.class_id != null && payload.class_id !== '' ? Number(payload.class_id) : null,
+        class_name: String(payload?.class_name || '').trim(),
+        notes: String(payload?.notes || '').trim(),
+        teacher_id: payload?.teacher_id != null && payload.teacher_id !== '' ? Number(payload.teacher_id) : null,
+        teacher_name: String(payload?.teacher_name || 'Docente').trim(),
+        created_by: String(payload?.created_by || '').trim(),
+        event_id: payload?.event_id ? String(payload.event_id) : null,
+        event_title: payload?.event_title ? String(payload.event_title).trim() : null,
+        created_at: nowIso,
+        updated_at: nowIso
+      });
+
+      const records = hours.map(buildRecord);
+
+      if (isSandboxActive()) {
+        const sDb = _getActiveDb();
+        sDb.space_bookings = sDb.space_bookings || [];
+        for (const rec of records) {
+          const conflict = sDb.space_bookings.find(b => String(b.space_id) === spaceId && b.date === dateStr && Number(b.hour) === rec.hour);
+          if (conflict) {
+            throw new Error(`Fascia ${rec.hour}-${rec.hour + 1} già occupata (${conflict.event_title || conflict.teacher_name || 'prenotata'}).`);
+          }
+        }
+        records.forEach(r => sDb.space_bookings.push(r));
+        _saveSandbox(sDb);
+        return records;
+      }
+
+      // Transazione Firestore atomica anti-doppia prenotazione
+      await db.runTransaction(async (tx) => {
+        const refs = records.map(r => db.collection('space_bookings').doc(r.id));
+        const snaps = await Promise.all(refs.map(ref => tx.get(ref)));
+        for (let i = 0; i < snaps.length; i++) {
+          if (snaps[i].exists) {
+            const existing = snaps[i].data() || {};
+            const h = records[i].hour;
+            const owner = existing.event_title ? `Evento: ${existing.event_title}` : (existing.teacher_name || 'un collega');
+            throw new Error(`Fascia ${h}-${h + 1} già occupata (${owner}).`);
+          }
+        }
+        for (let i = 0; i < records.length; i++) {
+          const { id: docId, ...docPayload } = records[i];
+          tx.set(refs[i], docPayload);
+        }
+      });
+
+      return records;
+    },
+
+    deleteSpaceBooking: async (id) => {
+      if (!id) throw new Error('ID prenotazione mancante.');
+      if (isSandboxActive()) {
+        const sDb = _getActiveDb();
+        sDb.space_bookings = (sDb.space_bookings || []).filter(b => String(b.id) !== String(id));
+        _saveSandbox(sDb);
+        return { ok: true };
+      }
+      await db.collection('space_bookings').doc(String(id)).delete();
+      return { ok: true };
+    },
+
+    deleteSpaceBookingsByEvent: async (eventId) => {
+      if (!eventId) return { ok: true, deleted: 0 };
+      const eid = String(eventId);
+      if (isSandboxActive()) {
+        const sDb = _getActiveDb();
+        const before = (sDb.space_bookings || []).length;
+        sDb.space_bookings = (sDb.space_bookings || []).filter(b => String(b.event_id || '') !== eid);
+        _saveSandbox(sDb);
+        return { ok: true, deleted: before - sDb.space_bookings.length };
+      }
+      const snap = await db.collection('space_bookings').where('event_id', '==', eid).get();
+      if (snap.empty) return { ok: true, deleted: 0 };
+      const batch = db.batch();
+      snap.docs.forEach(d => batch.delete(d.ref));
+      await batch.commit();
+      return { ok: true, deleted: snap.size };
+    },
+
+    syncEventSpaceBookings: async (eventObj) => {
+      if (!eventObj || !eventObj.id) throw new Error('Evento non valido.');
+      const eid = String(eventObj.id);
+      const spaceId = eventObj.space_id ? String(eventObj.space_id).trim() : '';
+      const dateStr = String(eventObj.date || '').trim();
+      const rawHours = Array.isArray(eventObj.hours) ? eventObj.hours : [];
+      const hours = [...new Set(rawHours.map(h => Number(h)).filter(h => Number.isInteger(h) && h >= 8 && h <= 15))].sort((a, b) => a - b);
+
+      // Se non c'è spazio o fasce orarie, rimuove eventuali vecchie prenotazioni collegate
+      if (!spaceId || !hours.length) {
+        return await api.deleteSpaceBookingsByEvent(eid);
+      }
+
+      const spaces = api.getSpaces(true);
+      const spaceObj = spaces.find(s => String(s.id) === spaceId);
+      const spaceName = String(eventObj.space_name || spaceObj?.name || spaceId).trim();
+      const safeSpace = spaceId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const nowIso = new Date().toISOString();
+
+      const desiredRecords = hours.map(h => ({
+        id: `bk_${safeSpace}_${dateStr}_${h}`,
+        space_id: spaceId,
+        space_name: spaceName,
+        date: dateStr,
+        hour: h,
+        school_year_id: eventObj.school_year_id != null ? Number(eventObj.school_year_id) : null,
+        class_id: null,
+        class_name: String(eventObj.class_names || '').trim(),
+        notes: String(eventObj.description || '').trim(),
+        teacher_id: null,
+        teacher_name: String(eventObj.created_by_name || 'Evento Scolastico').trim(),
+        created_by: String(eventObj.created_by || '').trim(),
+        event_id: eid,
+        event_title: String(eventObj.title || 'Evento Scolastico').trim(),
+        created_at: nowIso,
+        updated_at: nowIso
+      }));
+
+      if (isSandboxActive()) {
+        const sDb = _getActiveDb();
+        sDb.space_bookings = sDb.space_bookings || [];
+        for (const rec of desiredRecords) {
+          const conflict = sDb.space_bookings.find(b =>
+            String(b.space_id) === spaceId &&
+            b.date === dateStr &&
+            Number(b.hour) === rec.hour &&
+            String(b.event_id || '') !== eid
+          );
+          if (conflict) {
+            throw new Error(`Impossibile collegare lo spazio: fascia ${rec.hour}-${rec.hour + 1} già occupata (${conflict.event_title || conflict.teacher_name || 'prenotata'}).`);
+          }
+        }
+        sDb.space_bookings = sDb.space_bookings.filter(b => String(b.event_id || '') !== eid);
+        desiredRecords.forEach(r => sDb.space_bookings.push(r));
+        _saveSandbox(sDb);
+        return desiredRecords;
+      }
+
+      // Legge prima le vecchie prenotazioni di questo evento, poi aggiorna in transazione atomica
+      const oldSnap = await db.collection('space_bookings').where('event_id', '==', eid).get();
+      const oldDocIds = oldSnap.docs.map(d => d.id);
+      const desiredIdSet = new Set(desiredRecords.map(r => r.id));
+
+      await db.runTransaction(async (tx) => {
+        const desiredRefs = desiredRecords.map(r => db.collection('space_bookings').doc(r.id));
+        const desiredSnaps = await Promise.all(desiredRefs.map(ref => tx.get(ref)));
+
+        for (let i = 0; i < desiredSnaps.length; i++) {
+          if (desiredSnaps[i].exists) {
+            const existing = desiredSnaps[i].data() || {};
+            if (String(existing.event_id || '') !== eid) {
+              const h = desiredRecords[i].hour;
+              const owner = existing.event_title ? `Evento: ${existing.event_title}` : (existing.teacher_name || 'un collega');
+              throw new Error(`Impossibile collegare lo spazio: fascia ${h}-${h + 1} già occupata (${owner}).`);
+            }
+          }
+        }
+
+        // Elimina gli slot vecchi dell'evento che non sono più selezionati
+        oldDocIds.forEach(oldId => {
+          if (!desiredIdSet.has(oldId)) {
+            tx.delete(db.collection('space_bookings').doc(oldId));
+          }
+        });
+
+        // Scrive tutti gli slot desiderati
+        for (let i = 0; i < desiredRecords.length; i++) {
+          const { id: docId, ...docPayload } = desiredRecords[i];
+          tx.set(desiredRefs[i], docPayload);
+        }
+      });
+
+      return desiredRecords;
+    },
+
+    // ── CONFIGURAZIONE BACHECA PROIEZIONE ──
+    getBoardConfig: () => {
+      const currentDb = _getActiveDb();
+      const mainDoc = (currentDb.board_config || []).find(c => String(c.id) === 'main');
+      const DEFAULT_CANVA_URL = 'https://www.canva.com/design/DAG3X0SH7y0/hOPMM1oM3j-YWv9OQpoSNA/watch?embed&autoplay=1&loop=1';
+      return {
+        id: 'main',
+        token: mainDoc?.token || '',
+        show_events: mainDoc?.show_events !== false,
+        title: mainDoc?.title || 'Registro Operativo Sostituzioni',
+        mode: ['registry', 'canva', 'both'].includes(mainDoc?.mode) ? mainDoc.mode : 'registry',
+        canva_url: mainDoc?.canva_url || DEFAULT_CANVA_URL,
+        registry_seconds: Number(mainDoc?.registry_seconds) >= 5 ? Number(mainDoc.registry_seconds) : 15,
+        canva_seconds: Number(mainDoc?.canva_seconds) >= 10 ? Number(mainDoc.canva_seconds) : 45,
+        rotation_seconds: Number(mainDoc?.rotation_seconds) >= 10 ? Number(mainDoc.rotation_seconds) : 30,
+        updated_at: mainDoc?.updated_at || null
+      };
+    },
+
+    saveBoardConfig: async (updates) => {
+      const current = api.getBoardConfig();
+      const normalizeCanva = (raw) => {
+        const s = String(raw || '').trim();
+        if (!s) return 'https://www.canva.com/design/DAG3X0SH7y0/hOPMM1oM3j-YWv9OQpoSNA/watch?embed&autoplay=1&loop=1';
+        // Se viene incollato l'intero codice <iframe> di Canva, estrae automaticamente l'attributo src
+        const m = s.match(/src=["']([^"']+)["']/i);
+        let url = m ? m[1] : s;
+        if (url.includes('canva.com/design/') && !url.includes('embed')) {
+          url += (url.includes('?') ? '&' : '?') + 'embed';
+        }
+        return url;
+      };
+      const nextMode = updates?.mode !== undefined && ['registry', 'canva', 'both'].includes(updates.mode)
+        ? updates.mode
+        : current.mode;
+      const nextRegSec = updates?.registry_seconds !== undefined
+        ? Math.max(5, Math.min(180, Number(updates.registry_seconds) || 15))
+        : current.registry_seconds;
+      const nextCanvaSec = updates?.canva_seconds !== undefined
+        ? Math.max(10, Math.min(300, Number(updates.canva_seconds) || 45))
+        : current.canva_seconds;
+      const nextRot = updates?.rotation_seconds !== undefined
+        ? Math.max(10, Math.min(300, Number(updates.rotation_seconds) || 30))
+        : current.rotation_seconds;
+      const next = {
+        token: updates?.token !== undefined ? String(updates.token) : current.token,
+        show_events: updates?.show_events !== undefined ? Boolean(updates.show_events) : current.show_events,
+        title: updates?.title !== undefined ? (String(updates.title).trim() || 'Registro Operativo Sostituzioni') : current.title,
+        mode: nextMode,
+        canva_url: updates?.canva_url !== undefined ? normalizeCanva(updates.canva_url) : current.canva_url,
+        registry_seconds: nextRegSec,
+        canva_seconds: nextCanvaSec,
+        rotation_seconds: nextRot,
+        updated_at: new Date().toISOString()
+      };
+      if (isSandboxActive()) {
+        const sDb = _getActiveDb();
+        sDb.board_config = [{ id: 'main', ...next }];
+        _saveSandbox(sDb);
+        return { id: 'main', ...next };
+      }
+      await db.collection('board_config').doc('main').set(next, { merge: true });
+      return { id: 'main', ...next };
+    },
+
+    regenerateBoardToken: async () => {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+      const bytes = new Uint8Array(24);
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      let token = '';
+      for (let i = 0; i < bytes.length; i++) token += chars[bytes[i] % chars.length];
+      return await api.saveBoardConfig({ token });
     }
   };
 

@@ -60,6 +60,12 @@ const API = (() => {
             }
           }
 
+          if (userEmail === (Engine.getBachecaEmail ? Engine.getBachecaEmail() : 'bacheca.pola@padregemelli.net')) {
+            return dbUser
+              ? { ...dbUser, role: 'bacheca', teacher: null }
+              : { username: 'bacheca.pola', name: 'Bacheca Scuola', email: user.email, role: 'bacheca', teacher: null };
+          }
+
           const teacher = dbUser && dbUser.teacher_id ? Engine.getDb().teachers.find(t => t.id === dbUser.teacher_id) : null;
           return dbUser ? { ...dbUser, teacher } : { username: user.displayName, email: user.email, role: 'teacher' };
         }
@@ -185,6 +191,37 @@ const API = (() => {
       if (path === '/events' && method === 'POST') return await Engine.addEvent(data);
       if (path.startsWith('/events/') && method === 'PUT') return await Engine.updateEvent(path.split('/')[2], data);
       if (path.startsWith('/events/') && method === 'DELETE') return await Engine.deleteEvent(path.split('/')[2]);
+
+      // --- SPACES (Spazi Scolastici) ---
+      if (path.startsWith('/spaces') && method === 'GET') {
+        const sp = new URLSearchParams(path.split('?')[1] || '');
+        return Engine.getSpaces(sp.get('include_inactive') === '1');
+      }
+      if (path === '/spaces' && method === 'POST') return await Engine.addSpace(data);
+      if (path.startsWith('/spaces/') && method === 'PUT') return await Engine.updateSpace(path.split('/')[2], data);
+      if (path.startsWith('/spaces/') && method === 'DELETE') return await Engine.deleteSpace(path.split('/')[2]);
+
+      // --- SPACE BOOKINGS (Prenotazioni Spazi) ---
+      if (path.startsWith('/space-bookings') && method === 'GET') {
+        const sp = new URLSearchParams(path.split('?')[1] || '');
+        return Engine.getSpaceBookings({
+          yearId: sp.get('year_id'),
+          spaceId: sp.get('space_id'),
+          date: sp.get('date'),
+          startDate: sp.get('start_date'),
+          endDate: sp.get('end_date'),
+          eventId: sp.get('event_id')
+        });
+      }
+      if (path === '/space-bookings' && method === 'POST') return await Engine.addSpaceBookings(data);
+      if (path === '/space-bookings/sync-event' && method === 'POST') return await Engine.syncEventSpaceBookings(data);
+      if (path.startsWith('/space-bookings/by-event/') && method === 'DELETE') return await Engine.deleteSpaceBookingsByEvent(path.split('/')[3]);
+      if (path.startsWith('/space-bookings/') && method === 'DELETE') return await Engine.deleteSpaceBooking(path.split('/')[2]);
+
+      // --- BOARD CONFIG (Bacheca Proiezione) ---
+      if (path === '/board/config' && method === 'GET') return Engine.getBoardConfig();
+      if (path === '/board/config' && method === 'PUT') return await Engine.saveBoardConfig(data);
+      if (path === '/board/config/regenerate-token' && method === 'POST') return await Engine.regenerateBoardToken();
 
       throw new Error(`Cloud API: Path not handled ${path}`);
     } catch (err) {

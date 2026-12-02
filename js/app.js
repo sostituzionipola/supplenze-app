@@ -15,7 +15,8 @@ const APP = (() => {
     admin: 'Amministratore',
     secretary: 'Segreteria',
     director: 'Dirigente',
-    teacher: 'Docente'
+    teacher: 'Docente',
+    bacheca: 'Bacheca'
   };
   
   const VIEW_TITLES = {
@@ -30,6 +31,9 @@ const APP = (() => {
     admin_notifications: 'Richieste Docenti',
     import_export: 'Importa ed Esporta Dati',
     events: 'Eventi Scolastici',
+    spaces: 'Prenotazione Spazi',
+    manage_spaces: 'Gestisci Spazi',
+    bacheca_preview: 'Bacheca Proiezione',
     instructions_teacher: 'Istruzioni Docenti',
     instructions_admin: 'Istruzioni Admin',
     privacy: 'Privacy Policy',
@@ -61,6 +65,9 @@ const APP = (() => {
       admin_notifications: typeof AdminNotificationsView !== 'undefined' ? AdminNotificationsView : { render: (c) => c.innerHTML = 'Errore caricamento Notifiche' },
       import_export: typeof ImportExportView !== 'undefined' ? ImportExportView : { render: (c) => c.innerHTML = 'Errore caricamento Importa ed Esporta Dati' },
       events: typeof EventsView !== 'undefined' ? EventsView : { render: (c) => c.innerHTML = 'Errore caricamento Eventi Scolastici' },
+      spaces: typeof SpacesView !== 'undefined' ? SpacesView : { render: (c) => c.innerHTML = 'Errore caricamento Prenotazione Spazi' },
+      manage_spaces: typeof SpacesView !== 'undefined' ? { render: (c, s) => SpacesView.renderManage(c, s) } : { render: (c) => c.innerHTML = 'Errore caricamento Gestisci Spazi' },
+      bacheca_preview: typeof BachecaPreviewView !== 'undefined' ? BachecaPreviewView : { render: (c) => c.innerHTML = 'Errore caricamento Bacheca Proiezione' },
       organigramma: typeof OrganigrammaView !== 'undefined' ? OrganigrammaView : { render: (c, s) => OrganigrammaView.render(c, s) },
       instructions_teacher: { render: (c) => renderTeacherInstructionsPage(c) },
       instructions_admin: { render: (c) => renderAdminInstructionsPage(c) },
@@ -635,7 +642,7 @@ const APP = (() => {
     if (!currentViews[v]) return;
     
     if (v === 'settings' && !isAdminMaster()) { toast('Accesso riservato ad Admin Master.', 'warning'); return; }
-    if (['teachers', 'roles', 'import_export', 'admin_notifications', 'instructions_admin'].includes(v) && !isAdmin()) {
+    if (['teachers', 'roles', 'import_export', 'admin_notifications', 'instructions_admin', 'manage_spaces', 'bacheca_preview'].includes(v) && !isAdmin()) {
       toast('Permessi insufficienti.', 'warning'); return;
     }
 
@@ -751,6 +758,10 @@ const APP = (() => {
   }
 
   function showApp() {
+    if ((state.user?.role || '').toLowerCase().trim() === 'bacheca') {
+      window.location.replace('./bacheca.html');
+      return;
+    }
     const login = document.getElementById('login-screen');
     const app = document.getElementById('app');
     if (login) login.style.display = 'none';
@@ -934,6 +945,8 @@ const APP = (() => {
     showIf('.nav-item[data-view="teachers"]', isAdminOrMaster);
     showIf('.nav-item[data-view="roles"]', isAdminOrMaster);
     showIf('.nav-item[data-view="admin_notifications"]', isAdminOrMaster);
+    showIf('.nav-item[data-view="manage_spaces"]', isAdminOrMaster);
+    showIf('.nav-item[data-view="bacheca_preview"]', isAdminOrMaster);
     showIf('.nav-item[data-view="import_export"]', isAdminOrMaster);
     showIf('.nav-item[data-view="settings"]', isMaster); // Solo Admin Master!
     showIf('#nav-instr-admin', isAdminOrMaster);
@@ -941,6 +954,7 @@ const APP = (() => {
     // Principale (visibili a tutti)
     showIf('.nav-item[data-view="schedule"]', true);
     showIf('.nav-item[data-view="organigramma"]', true);
+    showIf('.nav-item[data-view="spaces"]', true);
 
     renderSimControl();
   }

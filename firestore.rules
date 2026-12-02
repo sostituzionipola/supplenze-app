@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Admin Master istituzionale
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == 'sostituzioni.pola@padregemelli.net';
+    }
+
+    // Account dedicato Bacheca (strettamente sola lettura su tutto)
+    function isBacheca() {
+      return request.auth != null && request.auth.token.email == 'bacheca.pola@padregemelli.net';
+    }
+
+    // Utenti scolastici autenticati con Google @padregemelli.net (esclusa bacheca)
+    // Copre: Admin Master, Admin/Gestori, Dirigente, Segreteria, Docenti
+    function isSchoolWriter() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.matches('.*@padregemelli\\.net$')
+        && !isBacheca();
+    }
+
+    // Admin Master: accesso completo su qualsiasi documento
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // Collezioni di sistema e operative (13 storiche)
+    match /system/{id}                { allow read: if true; allow write: if isSchoolWriter(); }
+    match /school_years/{id}          { allow read: if true; allow write: if isSchoolWriter(); }
+    match /teachers/{id}              { allow read: if true; allow write: if isSchoolWriter(); }
+    match /classes/{id}               { allow read: if true; allow write: if isSchoolWriter(); }
+    match /schedule/{id}              { allow read: if true; allow write: if isSchoolWriter(); }
+    match /school_events/{id}         { allow read: if true; allow write: if isSchoolWriter(); }
+    match /long_term_assignments/{id} { allow read: if true; allow write: if isSchoolWriter(); }
+    match /absences/{id}              { allow read: if true; allow write: if isSchoolWriter(); }
+    match /substitutions/{id}         { allow read: if true; allow write: if isSchoolWriter(); }
+    match /trips/{id}                 { allow read: if true; allow write: if isSchoolWriter(); }
+    match /notifications/{id}         { allow read: if true; allow write: if isSchoolWriter(); }
+    match /logs/{id}                  { allow read: if true; allow write: if isSchoolWriter(); }
+    match /users/{id}                 { allow read: if true; allow write: if isSchoolWriter(); }
+
+    // Nuove collezioni: Prenotazione Spazi & Bacheca Proiezione
+    match /spaces/{id}                { allow read: if true; allow write: if isSchoolWriter(); }
+    match /space_bookings/{id}        { allow read: if true; allow write: if isSchoolWriter(); }
+    match /board_config/{id}          { allow read: if true; allow write: if isSchoolWriter(); }
+  }
+}
