@@ -13,6 +13,15 @@ var BachecaPreviewView = (() => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
+  function formatMinSec(totalSec) {
+    const s = Math.max(0, Number(totalSec) || 0);
+    if (s === 0) return 'Fino a fine video';
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    if (m === 0) return `${r}s`;
+    return r === 0 ? `${m}m` : `${m}m ${String(r).padStart(2, '0')}s`;
+  }
+
   function buildShareUrl(token, mode = null, useCurrentOrigin = false) {
     const base = useCurrentOrigin
       ? (window.location.origin + window.location.pathname.replace(/[^/]*$/, ''))
@@ -103,8 +112,11 @@ var BachecaPreviewView = (() => {
           padding: 16px 18px; margin-bottom: 14px;
         }
         .bp-vid-form-grid {
-          display: grid; grid-template-columns: 1fr 1.6fr 140px auto; gap: 10px; align-items: end;
+          display: grid; grid-template-columns: 1fr 1.5fr 170px auto; gap: 10px; align-items: end;
         }
+        .bp-minsec-box { display: flex; align-items: center; gap: 5px; }
+        .bp-minsec-box input { width: 62px; text-align: center; padding: 6px 4px; }
+        .bp-minsec-box span { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
         .bp-vid-upload-grid {
           display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 10px; align-items: end;
           margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border);
@@ -246,8 +258,13 @@ var BachecaPreviewView = (() => {
               <input type="text" id="bp-vid-link-url" class="form-control" placeholder="https://drive.google.com/file/d/... oppure youtu.be/..." style="min-height:42px;" required/>
             </div>
             <div class="form-group" style="margin:0;">
-              <label style="font-size:12px;">Durata esatta (secondi)</label>
-              <input type="number" id="bp-vid-link-dur" class="form-control" min="5" max="1800" step="1" value="45" placeholder="Es. 75" style="min-height:42px; font-size:13px;" required/>
+              <label style="font-size:12px;">Durata (min : sec)</label>
+              <div class="bp-minsec-box">
+                <input type="number" id="bp-vid-link-min" class="form-control" min="0" max="30" step="1" value="0" style="min-height:42px; font-size:13px;" title="Minuti"/>
+                <span>m</span>
+                <input type="number" id="bp-vid-link-sec" class="form-control" min="0" max="59" step="1" value="45" style="min-height:42px; font-size:13px;" title="Secondi"/>
+                <span>s</span>
+              </div>
             </div>
             <button type="submit" class="btn btn-primary btn-sm" id="bp-add-vid-link" style="min-height:42px; padding:0 16px; font-weight:700;">
               ➕ Aggiungi Video
@@ -284,15 +301,17 @@ var BachecaPreviewView = (() => {
                     </div>
                     <div style="font-size:12px; color:var(--text-secondary);">
                       Tipo: <strong>${v.type === 'mp4' ? 'File Video' : (v.type === 'youtube' ? 'YouTube' : 'Google Drive')}</strong>
-                      &bull; Durata: <strong>${Number(v.duration_seconds) === 0 ? 'Fino a fine video' : (v.duration_seconds + 's')}</strong>
+                      &bull; Durata: <strong>${formatMinSec(v.duration_seconds)}</strong>
                       &bull; ${v.active === false ? '<span style="color:#f87171;">In pausa</span>' : '<span style="color:#4ade80;">Attivo</span>'}
                     </div>
                   </div>
                   <div class="bp-vid-actions">
                     ${v.type !== 'mp4' ? `
-                    <div style="display:inline-flex; align-items:center; gap:4px;">
-                      <input type="number" class="form-control bp-vid-dur-edit" data-vid-id="${escHtml(v.id)}" min="5" max="1800" step="1" value="${Number(v.duration_seconds) || 45}" style="height:38px; width:76px; font-size:12.5px; text-align:center;" title="Durata in secondi"/>
-                      <span style="font-size:12px; color:var(--text-secondary);">sec</span>
+                    <div class="bp-minsec-box" data-vid-minsec="${escHtml(v.id)}">
+                      <input type="number" class="form-control bp-vid-min-edit" data-vid-id="${escHtml(v.id)}" min="0" max="30" step="1" value="${Math.floor((Number(v.duration_seconds) || 45) / 60)}" style="height:38px; width:54px; font-size:12.5px;" title="Minuti"/>
+                      <span>m</span>
+                      <input type="number" class="form-control bp-vid-sec-edit" data-vid-id="${escHtml(v.id)}" min="0" max="59" step="1" value="${(Number(v.duration_seconds) || 45) % 60}" style="height:38px; width:54px; font-size:12.5px;" title="Secondi"/>
+                      <span>s</span>
                     </div>` : ''}
                     <button type="button" class="btn btn-ghost btn-sm bp-vid-toggle" data-vid-id="${escHtml(v.id)}" data-active="${v.active === false ? '0' : '1'}" style="min-height:38px;">
                       ${v.active === false ? '✅ Attiva' : '⏸️ Pausa'}
@@ -448,18 +467,21 @@ var BachecaPreviewView = (() => {
       }
     };
 
-    // Aggiungi video da link Google Drive / YouTube
+    // Aggiungi video da link Google Drive / YouTube (durata min : sec)
     container.querySelector('#bp-link-video-form').onsubmit = async (e) => {
       e.preventDefault();
       const url = container.querySelector('#bp-vid-link-url').value.trim();
       const title = container.querySelector('#bp-vid-link-title').value.trim();
-      const dur = Number(container.querySelector('#bp-vid-link-dur').value) || 45;
+      const mins = Math.max(0, Number(container.querySelector('#bp-vid-link-min').value) || 0);
+      const secs = Math.max(0, Number(container.querySelector('#bp-vid-link-sec').value) || 0);
+      const totalSec = (mins * 60) + secs;
       if (!url) { APP.toast('Incolla un link Google Drive o YouTube.', 'warning'); return; }
+      if (totalSec < 5) { APP.toast('Imposta una durata di almeno 5 secondi.', 'warning'); return; }
       const btn = container.querySelector('#bp-add-vid-link');
       btn.disabled = true;
       try {
-        const updated = await API.post('/board/videos/link', { title, url, duration_seconds: dur });
-        APP.toast('Video aggiunto alla bacheca!', 'success');
+        const updated = await API.post('/board/videos/link', { title, url, duration_seconds: totalSec });
+        APP.toast(`Video aggiunto (${formatMinSec(totalSec)})!`, 'success');
         paint(container, updated);
       } catch (err) {
         APP.toast(err.message || 'Errore aggiunta link video', 'error');
@@ -467,15 +489,22 @@ var BachecaPreviewView = (() => {
       }
     };
 
-    // Azioni per singolo video (durata, pausa/attiva, rimuovi)
-    container.querySelectorAll('.bp-vid-dur-edit').forEach(sel => {
-      sel.onchange = async () => {
+    // Azioni per singolo video (durata min:sec, pausa/attiva, rimuovi)
+    container.querySelectorAll('[data-vid-minsec]').forEach(box => {
+      const vidId = box.dataset.vidMinsec;
+      const minInp = box.querySelector('.bp-vid-min-edit');
+      const secInp = box.querySelector('.bp-vid-sec-edit');
+      const saveMinSec = async () => {
+        const totalSec = (Math.max(0, Number(minInp.value) || 0) * 60) + Math.max(0, Number(secInp.value) || 0);
+        if (totalSec < 5) { APP.toast('Durata minima 5 secondi.', 'warning'); return; }
         try {
-          const updated = await API.put(`/board/videos/${sel.dataset.vidId}`, { duration_seconds: Number(sel.value) });
-          APP.toast('Durata video aggiornata.', 'success');
+          const updated = await API.put(`/board/videos/${vidId}`, { duration_seconds: totalSec });
+          APP.toast(`Durata aggiornata a ${formatMinSec(totalSec)}.`, 'success');
           paint(container, updated);
         } catch (err) { APP.toast(err.message || 'Errore aggiornamento', 'error'); }
       };
+      minInp.onchange = saveMinSec;
+      secInp.onchange = saveMinSec;
     });
     container.querySelectorAll('.bp-vid-toggle').forEach(btn => {
       btn.onclick = async () => {
