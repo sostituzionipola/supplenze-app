@@ -14,7 +14,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.2/firebase-firestore-compat.js"></script>
   <script src="js/firebase-config.js?v=2.0"></script>
   <script src="js/utils.js?v=2.9"></script>
-  <script src="js/engine.js?v=3.7"></script>
+  <script src="js/engine.js?v=3.8"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -115,6 +115,13 @@
     }
     .board-video-el {
       width: 100%; height: 100%; object-fit: contain; display: block; background: #000000;
+    }
+    .video-slot {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
+    }
+    .video-slot.active {
+      opacity: 1; pointer-events: auto; z-index: 2;
     }
 
     /* ── CONTENUTO REGISTRO OPERATIVO ── */
@@ -344,13 +351,90 @@
         _currentCanvaSrc = '';
       }
 
-      function clearVideoLayer() {
-        const videoLayer = document.getElementById('layer-video');
-        if (videoLayer) {
-          const vid = videoLayer.querySelector('video');
+      function sendYtCommand(iframe, func) {
+        if (!iframe || !iframe.contentWindow) return;
+        try {
+          iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: '' }), '*');
+        } catch (e) {}
+      }
+
+      function pauseVideoSlot(slotEl) {
+        if (!slotEl) return;
+        const type = slotEl.dataset.vidType;
+        if (type === 'mp4') {
+          const vid = slotEl.querySelector('video');
           if (vid) { try { vid.pause(); } catch (e) {} }
-          videoLayer.innerHTML = '';
+        } else if (type === 'youtube') {
+          sendYtCommand(slotEl.querySelector('iframe'), 'pauseVideo');
         }
+      }
+
+      function playVideoSlot(slotEl) {
+        if (!slotEl) return;
+        const type = slotEl.dataset.vidType;
+        if (type === 'mp4') {
+          const vid = slotEl.querySelector('video');
+          if (vid) {
+            vid.muted = true;
+            if (vid.ended) { try { vid.currentTime = 0; } catch (e) {} }
+            vid.play().catch(() => {});
+          }
+        } else if (type === 'youtube') {
+          const ifr = slotEl.querySelector('iframe');
+          sendYtCommand(ifr, 'mute');
+          sendYtCommand(ifr, 'playVideo');
+        }
+      }
+
+      function pauseAllVideoSlots() {
+        const videoLayer = document.getElementById('layer-video');
+        if (!videoLayer) return;
+        videoLayer.querySelectorAll('.video-slot').forEach(slot => {
+          slot.classList.remove('active');
+          pauseVideoSlot(slot);
+        });
+      }
+
+      function syncPersistentVideoSlots(activeVideos) {
+        const videoLayer = document.getElementById('layer-video');
+        if (!videoLayer) return;
+        const keepIds = new Set(activeVideos.map(v => String(v.id)));
+
+        // Rimuove solo i video eliminati o messi in pausa dall'Admin
+        videoLayer.querySelectorAll('.video-slot').forEach(slot => {
+          if (!keepIds.has(slot.dataset.vidSlot)) {
+            pauseVideoSlot(slot);
+            slot.remove();
+          }
+        });
+
+        // Monta una sola volta ogni video attivo (rimane in memoria tra i giri!)
+        activeVideos.forEach(v => {
+          const sid = String(v.id);
+          let slot = videoLayer.querySelector(`.video-slot[data-vid-slot="${CSS.escape ? CSS.escape(sid) : sid}"]`);
+          let srcUrl = String(v.url || '');
+          if (v.type === 'youtube' && !srcUrl.includes('enablejsapi=1')) {
+            srcUrl += (srcUrl.includes('?') ? '&' : '?') + 'enablejsapi=1';
+          }
+          if (slot && slot.dataset.vidUrl === srcUrl && slot.dataset.vidType === v.type) return;
+          if (slot) slot.remove();
+
+          slot = document.createElement('div');
+          slot.className = 'video-slot';
+          slot.dataset.vidSlot = sid;
+          slot.dataset.vidType = v.type || 'mp4';
+          slot.dataset.vidUrl = srcUrl;
+
+          if (v.type === 'mp4') {
+            slot.innerHTML = `
+              <div class="board-video-wrap">
+                <video class="board-video-el" src="${escHtml(srcUrl)}" muted playsinline loop preload="auto"></video>
+              </div>`;
+          } else {
+            slot.innerHTML = `<iframe class="canva-iframe" src="${escHtml(srcUrl)}" allowfullscreen allow="fullscreen; autoplay" title="${escHtml(v.title || 'Video')}"></iframe>`;
+          }
+          videoLayer.appendChild(slot);
+        });
       }
 
       function advancePlaylist() {
@@ -379,7 +463,8 @@
         updateHeaderTitle();
 
         if (item.kind !== 'video') {
-          clearVideoLayer();
+          // Mette in pausa tutti i video così al giro successivo riprendono esattamente da dove si erano fermati!
+          pauseAllVideoSlots();
           if (_playlist.length > 1) {
             const delaySec = item.kind === 'registry'
               ? Math.max(5, Number(_lastCfg?.registry_seconds) || 10)
@@ -389,33 +474,50 @@
           return;
         }
 
-        // Riproduzione Video (MP4 nativo autoplay muted oppure YouTube/Drive embed)
+        // Attiva e riprende dal punto esatto lo slot del video corrente
         const v = item.video;
         const singleVideoOnly = _playlist.length === 1;
+        const sid = String(v.id);
+        let targetSlot = null;
+
+        vEl.querySelectorAll('.video-slot').forEach(slot => {
+          if (slot.dataset.vidSlot === sid) {
+            targetSlot = slot;
+            slot.classList.add('active');
+          } else {
+            slot.classList.remove('active');
+            pauseVideoSlot(slot);
+          }
+        });
+
+        if (!targetSlot) {
+          if (!singleVideoOnly) _rotationTimer = setTimeout(advancePlaylist, 1500);
+          return;
+        }
+
+        playVideoSlot(targetSlot);
+
         if (v.type === 'mp4') {
+          const vidEl = targetSlot.querySelector('video');
           const durSec = Number(v.duration_seconds) || 0;
-          vEl.innerHTML = `
-            <div class="board-video-wrap">
-              <video class="board-video-el" src="${escHtml(v.url)}" autoplay muted playsinline ${singleVideoOnly ? 'loop' : ''}></video>
-            </div>`;
-          const vidEl = vEl.querySelector('video');
           if (vidEl) {
-            vidEl.muted = true;
-            vidEl.play().catch(() => {});
-            if (!singleVideoOnly) {
-              vidEl.onended = () => advancePlaylist();
-              vidEl.onerror = () => { _rotationTimer = setTimeout(advancePlaylist, 2500); };
-              if (durSec > 0) {
-                _rotationTimer = setTimeout(advancePlaylist, durSec * 1000);
-              }
-            }
+            vidEl.loop = singleVideoOnly || durSec > 0;
+            vidEl.onended = (!singleVideoOnly && durSec === 0) ? () => advancePlaylist() : null;
+            vidEl.onerror = (!singleVideoOnly) ? () => { _rotationTimer = setTimeout(advancePlaylist, 2500); } : null;
+          }
+          if (!singleVideoOnly && durSec > 0) {
+            _rotationTimer = setTimeout(() => {
+              pauseVideoSlot(targetSlot);
+              advancePlaylist();
+            }, durSec * 1000);
           }
         } else {
-          // YouTube / Google Drive iframe
-          vEl.innerHTML = `<iframe class="canva-iframe" src="${escHtml(v.url)}" allowfullscreen allow="fullscreen; autoplay" title="${escHtml(v.title || 'Video')}"></iframe>`;
           if (!singleVideoOnly) {
             const durSec = Math.max(5, Number(v.duration_seconds) || 45);
-            _rotationTimer = setTimeout(advancePlaylist, durSec * 1000);
+            _rotationTimer = setTimeout(() => {
+              pauseVideoSlot(targetSlot);
+              advancePlaylist();
+            }, durSec * 1000);
           }
         }
       }
@@ -435,11 +537,14 @@
         if (mode === 'registry') {
           nextPlaylist.push({ kind: 'registry' });
           unmountCanvaIframe();
+          syncPersistentVideoSlots([]);
         } else if (mode === 'canva') {
           mountCanvaIframeOnce(canvaUrl);
+          syncPersistentVideoSlots([]);
           nextPlaylist.push({ kind: 'canva' });
         } else if (mode === 'videos') {
           unmountCanvaIframe();
+          syncPersistentVideoSlots(activeVideos);
           if (activeVideos.length) {
             activeVideos.forEach(v => nextPlaylist.push({ kind: 'video', video: v }));
           } else {
@@ -447,7 +552,9 @@
           }
         } else {
           // Modalità 'both' (Rotazione completa): Canva -> Registro -> Video 1 -> Video 2 ...
+          // Tutti i layer restano montati in memoria e riprendono dal punto esatto a ogni giro!
           mountCanvaIframeOnce(canvaUrl);
+          syncPersistentVideoSlots(activeVideos);
           nextPlaylist.push({ kind: 'canva' });
           nextPlaylist.push({ kind: 'registry' });
           activeVideos.forEach(v => nextPlaylist.push({ kind: 'video', video: v }));

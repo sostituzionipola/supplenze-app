@@ -306,13 +306,12 @@ var BachecaPreviewView = (() => {
                     </div>
                   </div>
                   <div class="bp-vid-actions">
-                    ${v.type !== 'mp4' ? `
-                    <div class="bp-minsec-box" data-vid-minsec="${escHtml(v.id)}">
-                      <input type="number" class="form-control bp-vid-min-edit" data-vid-id="${escHtml(v.id)}" min="0" max="30" step="1" value="${Math.floor((Number(v.duration_seconds) || 45) / 60)}" style="height:38px; width:54px; font-size:12.5px;" title="Minuti"/>
+                    <div class="bp-minsec-box" data-vid-minsec="${escHtml(v.id)}" data-vid-type="${escHtml(v.type)}">
+                      <input type="number" class="form-control bp-vid-min-edit" data-vid-id="${escHtml(v.id)}" min="0" max="30" step="1" value="${Math.floor((Number(v.duration_seconds) || 0) / 60)}" style="height:38px; width:54px; font-size:12.5px;" title="Minuti per turno (0m 0s su file = fino a fine video)"/>
                       <span>m</span>
-                      <input type="number" class="form-control bp-vid-sec-edit" data-vid-id="${escHtml(v.id)}" min="0" max="59" step="1" value="${(Number(v.duration_seconds) || 45) % 60}" style="height:38px; width:54px; font-size:12.5px;" title="Secondi"/>
+                      <input type="number" class="form-control bp-vid-sec-edit" data-vid-id="${escHtml(v.id)}" min="0" max="59" step="1" value="${(Number(v.duration_seconds) || 0) % 60}" style="height:38px; width:54px; font-size:12.5px;" title="Secondi per turno (0m 0s su file = fino a fine video)"/>
                       <span>s</span>
-                    </div>` : ''}
+                    </div>
                     <button type="button" class="btn btn-ghost btn-sm bp-vid-toggle" data-vid-id="${escHtml(v.id)}" data-active="${v.active === false ? '0' : '1'}" style="min-height:38px;">
                       ${v.active === false ? '✅ Attiva' : '⏸️ Pausa'}
                     </button>
@@ -489,17 +488,19 @@ var BachecaPreviewView = (() => {
       }
     };
 
-    // Azioni per singolo video (durata min:sec, pausa/attiva, rimuovi)
+    // Azioni per singolo video (durata per turno min:sec, pausa/attiva, rimuovi)
     container.querySelectorAll('[data-vid-minsec]').forEach(box => {
       const vidId = box.dataset.vidMinsec;
+      const vidType = box.dataset.vidType;
       const minInp = box.querySelector('.bp-vid-min-edit');
       const secInp = box.querySelector('.bp-vid-sec-edit');
       const saveMinSec = async () => {
         const totalSec = (Math.max(0, Number(minInp.value) || 0) * 60) + Math.max(0, Number(secInp.value) || 0);
-        if (totalSec < 5) { APP.toast('Durata minima 5 secondi.', 'warning'); return; }
+        if (vidType !== 'mp4' && totalSec < 5) { APP.toast('Durata minima 5 secondi per link YouTube/Drive.', 'warning'); return; }
+        if (vidType === 'mp4' && totalSec > 0 && totalSec < 5) { APP.toast('Imposta 0m 0s (tutto il video) oppure almeno 5 secondi.', 'warning'); return; }
         try {
           const updated = await API.put(`/board/videos/${vidId}`, { duration_seconds: totalSec });
-          APP.toast(`Durata aggiornata a ${formatMinSec(totalSec)}.`, 'success');
+          APP.toast(`Turno video aggiornato: ${formatMinSec(totalSec)}.`, 'success');
           paint(container, updated);
         } catch (err) { APP.toast(err.message || 'Errore aggiornamento', 'error'); }
       };

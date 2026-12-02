@@ -1758,7 +1758,7 @@ const Engine = (() => {
       if (ytMatch) {
         const ytId = ytMatch[1];
         type = 'youtube';
-        finalUrl = `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&loop=1&playlist=${ytId}&controls=0&rel=0`;
+        finalUrl = `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&loop=1&playlist=${ytId}&controls=0&rel=0&enablejsapi=1`;
       } else {
         // Riconoscimento automatico Google Drive
         const gdMatch = raw.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/);
