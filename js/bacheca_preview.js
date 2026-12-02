@@ -180,7 +180,7 @@ var BachecaPreviewView = (() => {
 
         <!-- ANTEPRIMA LIVE 16:9 -->
         <div class="bp-frame-shell">
-          <iframe id="bp-preview-iframe" class="bp-frame" src="${escHtml(iframeSrc)}" title="Anteprima Bacheca Proiezione"></iframe>
+          <iframe id="bp-preview-iframe" class="bp-frame" src="${escHtml(iframeSrc)}" allow="autoplay; fullscreen" allowfullscreen title="Anteprima Bacheca Proiezione"></iframe>
         </div>
 
         <!-- OPZIONI AVANZATE (CHIUSE DI DEFAULT) -->
