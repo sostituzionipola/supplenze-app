@@ -103,7 +103,11 @@ var BachecaPreviewView = (() => {
           padding: 16px 18px; margin-bottom: 14px;
         }
         .bp-vid-form-grid {
-          display: grid; grid-template-columns: 1.2fr 1.2fr 170px auto; gap: 10px; align-items: end;
+          display: grid; grid-template-columns: 1fr 1.6fr 140px auto; gap: 10px; align-items: end;
+        }
+        .bp-vid-upload-grid {
+          display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 10px; align-items: end;
+          margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border);
         }
         .bp-vid-row {
           display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -150,8 +154,9 @@ var BachecaPreviewView = (() => {
           .bp-actions a, .bp-actions button { width: 100%; min-height: 44px !important; justify-content: center; padding: 0 10px !important; font-size: 13px; }
           .bp-frame-shell { aspect-ratio: 16 / 9; min-height: 210px; height: auto; border-radius: 10px; }
           .bp-section-card { padding: 14px 12px; }
-          .bp-vid-form-grid { grid-template-columns: 1fr; }
-          .bp-vid-form-grid input, .bp-vid-form-grid select, .bp-vid-form-grid button { width: 100%; min-height: 44px !important; }
+          .bp-vid-form-grid, .bp-vid-upload-grid { grid-template-columns: 1fr; }
+          .bp-vid-form-grid input, .bp-vid-form-grid select, .bp-vid-form-grid button,
+          .bp-vid-upload-grid input, .bp-vid-upload-grid button { width: 100%; min-height: 44px !important; }
           .bp-vid-row { flex-direction: column; align-items: stretch; }
           .bp-vid-actions { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; width: 100%; }
           .bp-vid-actions button, .bp-vid-actions select { min-height: 44px !important; width: 100%; justify-content: center; }
@@ -221,37 +226,53 @@ var BachecaPreviewView = (() => {
           <iframe id="bp-preview-iframe" class="bp-frame" src="${escHtml(iframeSrc)}" title="Anteprima Bacheca Proiezione"></iframe>
         </div>
 
-        <!-- GESTIONE MULTI-VIDEO (UPLOAD FILE .MP4 + LINK OPZIONALE) -->
+        <!-- GESTIONE MULTI-VIDEO (LINK GOOGLE DRIVE / YOUTUBE + UPLOAD LEGGERO) -->
         <div class="bp-section-card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
             <div>
               <div style="font-size:15px; font-weight:700; color:var(--text-primary);">🎬 Video in Rotazione (${activeVideos.length} ${activeVideos.length === 1 ? 'attivo' : 'attivi'})</div>
-              <div style="font-size:12.5px; color:var(--text-secondary);">Carica uno o più video (.mp4 / .webm): partono in automatico (muti) e si alternano con Canva e Registro</div>
+              <div style="font-size:12.5px; color:var(--text-secondary);">Incolla un link <strong>Google Drive</strong> (condiviso "Chiunque abbia il link") o <strong>YouTube</strong>, oppure carica una clip breve dal PC</div>
             </div>
           </div>
 
-          <form id="bp-upload-video-form" class="bp-vid-form-grid">
-            <div class="form-group" style="margin:0;">
-              <label style="font-size:12px;">File Video (.mp4 / .webm, max 100 MB)</label>
-              <input type="file" id="bp-vid-file" class="form-control" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" style="min-height:42px; padding:6px 10px;" required/>
-            </div>
+          <!-- 1. Aggiungi da Link Google Drive / YouTube (0 € e nessun limite di peso) -->
+          <form id="bp-link-video-form" class="bp-vid-form-grid">
             <div class="form-group" style="margin:0;">
               <label style="font-size:12px;">Titolo (facoltativo)</label>
-              <input type="text" id="bp-vid-title" class="form-control" placeholder="Es. Open Day, Progetto Musica..." style="min-height:42px;"/>
+              <input type="text" id="bp-vid-link-title" class="form-control" placeholder="Es. Open Day, Progetto..." style="min-height:42px;"/>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label style="font-size:12px;">🔗 Link Google Drive o YouTube *</label>
+              <input type="text" id="bp-vid-link-url" class="form-control" placeholder="https://drive.google.com/file/d/... oppure youtu.be/..." style="min-height:42px;" required/>
             </div>
             <div class="form-group" style="margin:0;">
               <label style="font-size:12px;">Durata proiezione</label>
-              <select id="bp-vid-dur" class="form-control" style="min-height:42px; font-size:13px;">
-                <option value="0" selected>Fino a fine video</option>
-                <option value="15">Max 15s</option>
-                <option value="30">Max 30s</option>
-                <option value="45">Max 45s</option>
-                <option value="60">Max 60s</option>
-                <option value="120">Max 2 min</option>
+              <select id="bp-vid-link-dur" class="form-control" style="min-height:42px; font-size:13px;">
+                <option value="30">30s</option>
+                <option value="45" selected>45s</option>
+                <option value="60">1 min</option>
+                <option value="90">1 min 30s</option>
+                <option value="120">2 min</option>
+                <option value="180">3 min</option>
               </select>
             </div>
-            <button type="submit" class="btn btn-primary btn-sm" id="bp-vid-upload-btn" style="min-height:42px; padding:0 16px; font-weight:700;">
-              ⬆️ Carica Video
+            <button type="submit" class="btn btn-primary btn-sm" id="bp-add-vid-link" style="min-height:42px; padding:0 16px; font-weight:700;">
+              ➕ Aggiungi Video
+            </button>
+          </form>
+
+          <!-- 2. Upload diretto opzionale per clip brevi (< 100 MB, sempre fino a fine video) -->
+          <form id="bp-upload-video-form" class="bp-vid-upload-grid">
+            <div class="form-group" style="margin:0;">
+              <label style="font-size:12px;">Oppure carica clip breve dal PC (.mp4 / .webm, max 100 MB — tutta fino alla fine)</label>
+              <input type="file" id="bp-vid-file" class="form-control" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" style="min-height:42px; padding:6px 10px;" required/>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label style="font-size:12px;">Titolo clip (facoltativo)</label>
+              <input type="text" id="bp-vid-title" class="form-control" placeholder="Es. Saluto Dirigente..." style="min-height:42px;"/>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm" id="bp-vid-upload-btn" style="min-height:42px; padding:0 16px; font-weight:700;">
+              ⬆️ Carica File
             </button>
           </form>
 
@@ -275,10 +296,10 @@ var BachecaPreviewView = (() => {
                     </div>
                   </div>
                   <div class="bp-vid-actions">
+                    ${v.type !== 'mp4' ? `
                     <select class="form-control bp-vid-dur-edit" data-vid-id="${escHtml(v.id)}" style="height:38px; width:auto; font-size:12px;">
-                      ${v.type === 'mp4' ? `<option value="0" ${Number(v.duration_seconds) === 0 ? 'selected' : ''}>Fine video</option>` : ''}
-                      ${[15, 30, 45, 60, 90, 120].map(s => `<option value="${s}" ${Number(v.duration_seconds) === s ? 'selected' : ''}>${s}s</option>`).join('')}
-                    </select>
+                      ${[15, 30, 45, 60, 90, 120, 180].map(s => `<option value="${s}" ${Number(v.duration_seconds) === s ? 'selected' : ''}>${s}s</option>`).join('')}
+                    </select>` : ''}
                     <button type="button" class="btn btn-ghost btn-sm bp-vid-toggle" data-vid-id="${escHtml(v.id)}" data-active="${v.active === false ? '0' : '1'}" style="min-height:38px;">
                       ${v.active === false ? '✅ Attiva' : '⏸️ Pausa'}
                     </button>
@@ -295,7 +316,7 @@ var BachecaPreviewView = (() => {
         <!-- OPZIONI AVANZATE (CHIUSE DI DEFAULT) -->
         <details class="bp-adv">
           <summary>
-            <span>⚙️ Opzioni avanzate (Link Canva, Link Video Drive/YouTube, Eventi, Data, PNG, Sicurezza)</span>
+            <span>⚙️ Opzioni avanzate (Link Canva, Eventi, Data, PNG, Sicurezza)</span>
             <span style="font-size:12px; color:var(--text-secondary);">Apri ▾</span>
           </summary>
           <div class="bp-adv-body">
@@ -304,15 +325,6 @@ var BachecaPreviewView = (() => {
               <div class="bp-adv-row">
                 <input type="text" id="bp-canva-url" class="form-control" value="${escHtml(cfg.canva_url || '')}" style="flex:1; min-width:240px; min-height:40px; font-size:12.5px;" placeholder="https://www.canva.com/design/.../watch?embed&autoplay=1&loop=1"/>
                 <button type="button" class="btn btn-primary btn-sm" id="bp-save-canva" style="min-height:40px; padding:0 16px;">💾 Salva Canva</button>
-              </div>
-            </div>
-
-            <div style="padding-top:8px; border-top:1px solid var(--border);">
-              <label style="font-size:12.5px; font-weight:700; color:var(--text-primary); display:block; margin-bottom:6px;">🔗 Aggiungi Video da Link (YouTube o Google Drive)</label>
-              <div class="bp-adv-row">
-                <input type="text" id="bp-vid-link-title" class="form-control" style="max-width:200px; min-height:40px; font-size:12.5px;" placeholder="Titolo video..."/>
-                <input type="text" id="bp-vid-link-url" class="form-control" style="flex:1; min-width:220px; min-height:40px; font-size:12.5px;" placeholder="Incolla link YouTube o Google Drive..."/>
-                <button type="button" class="btn btn-secondary btn-sm" id="bp-add-vid-link" style="min-height:40px; padding:0 14px;">➕ Aggiungi Link</button>
               </div>
             </div>
 
@@ -411,14 +423,13 @@ var BachecaPreviewView = (() => {
         .catch(() => APP.toast('Impossibile copiare automaticamente.', 'info'));
     };
 
-    // Upload file video su Firebase Storage
+    // Upload file video su Firebase Storage (sempre riprodotto tutto fino alla fine: dur = 0)
     container.querySelector('#bp-upload-video-form').onsubmit = async (e) => {
       e.preventDefault();
       const fileInp = container.querySelector('#bp-vid-file');
       const file = fileInp?.files?.[0];
       if (!file) { APP.toast('Seleziona un file video.', 'warning'); return; }
       const title = container.querySelector('#bp-vid-title').value.trim();
-      const dur = Number(container.querySelector('#bp-vid-dur').value) || 0;
       const btn = container.querySelector('#bp-vid-upload-btn');
       const progWrap = container.querySelector('#bp-vid-progress');
       const progBar = container.querySelector('#bp-vid-progress-bar');
@@ -429,7 +440,7 @@ var BachecaPreviewView = (() => {
       progWrap.style.display = 'block';
 
       try {
-        const updated = await Engine.uploadBoardVideo(file, title, dur, (pct) => {
+        const updated = await Engine.uploadBoardVideo(file, title, 0, (pct) => {
           progBar.style.width = `${pct}%`;
           progTxt.textContent = `Caricamento ${pct}%`;
         });
@@ -438,21 +449,23 @@ var BachecaPreviewView = (() => {
       } catch (err) {
         APP.toast(err.message || 'Errore caricamento video', 'error');
         btn.disabled = false;
-        btn.textContent = '⬆️ Carica Video';
+        btn.textContent = '⬆️ Carica File';
         progWrap.style.display = 'none';
       }
     };
 
-    // Aggiungi video da link YouTube / Drive
-    container.querySelector('#bp-add-vid-link').onclick = async () => {
+    // Aggiungi video da link Google Drive / YouTube
+    container.querySelector('#bp-link-video-form').onsubmit = async (e) => {
+      e.preventDefault();
       const url = container.querySelector('#bp-vid-link-url').value.trim();
       const title = container.querySelector('#bp-vid-link-title').value.trim();
-      if (!url) { APP.toast('Incolla un link YouTube o Google Drive.', 'warning'); return; }
+      const dur = Number(container.querySelector('#bp-vid-link-dur').value) || 45;
+      if (!url) { APP.toast('Incolla un link Google Drive o YouTube.', 'warning'); return; }
       const btn = container.querySelector('#bp-add-vid-link');
       btn.disabled = true;
       try {
-        const updated = await API.post('/board/videos/link', { title, url, duration_seconds: 30 });
-        APP.toast('Video da link aggiunto alla bacheca!', 'success');
+        const updated = await API.post('/board/videos/link', { title, url, duration_seconds: dur });
+        APP.toast('Video aggiunto alla bacheca!', 'success');
         paint(container, updated);
       } catch (err) {
         APP.toast(err.message || 'Errore aggiunta link video', 'error');
