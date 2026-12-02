@@ -246,15 +246,8 @@ var BachecaPreviewView = (() => {
               <input type="text" id="bp-vid-link-url" class="form-control" placeholder="https://drive.google.com/file/d/... oppure youtu.be/..." style="min-height:42px;" required/>
             </div>
             <div class="form-group" style="margin:0;">
-              <label style="font-size:12px;">Durata proiezione</label>
-              <select id="bp-vid-link-dur" class="form-control" style="min-height:42px; font-size:13px;">
-                <option value="30">30s</option>
-                <option value="45" selected>45s</option>
-                <option value="60">1 min</option>
-                <option value="90">1 min 30s</option>
-                <option value="120">2 min</option>
-                <option value="180">3 min</option>
-              </select>
+              <label style="font-size:12px;">Durata esatta (secondi)</label>
+              <input type="number" id="bp-vid-link-dur" class="form-control" min="5" max="1800" step="1" value="45" placeholder="Es. 75" style="min-height:42px; font-size:13px;" required/>
             </div>
             <button type="submit" class="btn btn-primary btn-sm" id="bp-add-vid-link" style="min-height:42px; padding:0 16px; font-weight:700;">
               ➕ Aggiungi Video
@@ -297,9 +290,10 @@ var BachecaPreviewView = (() => {
                   </div>
                   <div class="bp-vid-actions">
                     ${v.type !== 'mp4' ? `
-                    <select class="form-control bp-vid-dur-edit" data-vid-id="${escHtml(v.id)}" style="height:38px; width:auto; font-size:12px;">
-                      ${[15, 30, 45, 60, 90, 120, 180].map(s => `<option value="${s}" ${Number(v.duration_seconds) === s ? 'selected' : ''}>${s}s</option>`).join('')}
-                    </select>` : ''}
+                    <div style="display:inline-flex; align-items:center; gap:4px;">
+                      <input type="number" class="form-control bp-vid-dur-edit" data-vid-id="${escHtml(v.id)}" min="5" max="1800" step="1" value="${Number(v.duration_seconds) || 45}" style="height:38px; width:76px; font-size:12.5px; text-align:center;" title="Durata in secondi"/>
+                      <span style="font-size:12px; color:var(--text-secondary);">sec</span>
+                    </div>` : ''}
                     <button type="button" class="btn btn-ghost btn-sm bp-vid-toggle" data-vid-id="${escHtml(v.id)}" data-active="${v.active === false ? '0' : '1'}" style="min-height:38px;">
                       ${v.active === false ? '✅ Attiva' : '⏸️ Pausa'}
                     </button>

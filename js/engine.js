@@ -1659,7 +1659,7 @@ const Engine = (() => {
             type: ['mp4', 'youtube', 'drive'].includes(v.type) ? v.type : 'mp4',
             url: String(v.url || '').trim(),
             storage_path: String(v.storage_path || ''),
-            duration_seconds: Math.max(0, Math.min(600, Number(v.duration_seconds) || 0)),
+            duration_seconds: Math.max(0, Math.min(1800, Number(v.duration_seconds) || 0)),
             active: v.active !== false,
             created_at: v.created_at || new Date().toISOString()
           }))
@@ -1771,8 +1771,8 @@ const Engine = (() => {
       const cur = api.getBoardConfig();
       const cleanTitle = String(title || (type === 'youtube' ? 'Video YouTube' : (type === 'drive' ? 'Video Google Drive' : 'Video Bacheca'))).trim();
       const dur = type === 'mp4'
-        ? Math.max(0, Math.min(600, Number(duration_seconds) || 0))
-        : Math.max(10, Math.min(600, Number(duration_seconds) || 30));
+        ? Math.max(0, Math.min(1800, Number(duration_seconds) || 0))
+        : Math.max(5, Math.min(1800, Number(duration_seconds) || 45));
 
       const videos = [...(cur.videos || []), {
         id: 'vid_' + Date.now(),
@@ -1794,7 +1794,7 @@ const Engine = (() => {
         return {
           ...v,
           title: updates?.title !== undefined ? (String(updates.title).trim() || v.title) : v.title,
-          duration_seconds: updates?.duration_seconds !== undefined ? Math.max(0, Math.min(600, Number(updates.duration_seconds) || 0)) : v.duration_seconds,
+          duration_seconds: updates?.duration_seconds !== undefined ? Math.max(0, Math.min(1800, Number(updates.duration_seconds) || 0)) : v.duration_seconds,
           active: updates?.active !== undefined ? Boolean(updates.active) : v.active
         };
       });

@@ -14,7 +14,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.2/firebase-firestore-compat.js"></script>
   <script src="js/firebase-config.js?v=2.0"></script>
   <script src="js/utils.js?v=2.9"></script>
-  <script src="js/engine.js?v=3.6"></script>
+  <script src="js/engine.js?v=3.7"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -414,7 +414,7 @@
           // YouTube / Google Drive iframe
           vEl.innerHTML = `<iframe class="canva-iframe" src="${escHtml(v.url)}" allowfullscreen allow="fullscreen; autoplay" title="${escHtml(v.title || 'Video')}"></iframe>`;
           if (!singleVideoOnly) {
-            const durSec = Math.max(10, Number(v.duration_seconds) || 30);
+            const durSec = Math.max(5, Number(v.duration_seconds) || 45);
             _rotationTimer = setTimeout(advancePlaylist, durSec * 1000);
           }
         }
