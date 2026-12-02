@@ -61,8 +61,8 @@ var BachecaPreviewView = (() => {
   }
 
   function paint(container, cfg) {
-    const mode = cfg.mode || 'registry';
-    const regSec = Number(cfg.registry_seconds) || 15;
+    const mode = cfg.mode || 'both';
+    const regSec = Number(cfg.registry_seconds) || 10;
     const canvaSec = Number(cfg.canva_seconds) || 45;
     const showEvents = cfg.show_events !== false;
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';

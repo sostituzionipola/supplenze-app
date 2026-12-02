@@ -1618,9 +1618,9 @@ const Engine = (() => {
         token: mainDoc?.token || '',
         show_events: mainDoc?.show_events !== false,
         title: mainDoc?.title || 'Registro Operativo Sostituzioni',
-        mode: ['registry', 'canva', 'both'].includes(mainDoc?.mode) ? mainDoc.mode : 'registry',
+        mode: ['registry', 'canva', 'both'].includes(mainDoc?.mode) ? mainDoc.mode : 'both',
         canva_url: mainDoc?.canva_url || DEFAULT_CANVA_URL,
-        registry_seconds: Number(mainDoc?.registry_seconds) >= 5 ? Number(mainDoc.registry_seconds) : 15,
+        registry_seconds: Number(mainDoc?.registry_seconds) >= 5 ? Number(mainDoc.registry_seconds) : 10,
         canva_seconds: Number(mainDoc?.canva_seconds) >= 10 ? Number(mainDoc.canva_seconds) : 45,
         rotation_seconds: Number(mainDoc?.rotation_seconds) >= 10 ? Number(mainDoc.rotation_seconds) : 30,
         updated_at: mainDoc?.updated_at || null
@@ -1644,7 +1644,7 @@ const Engine = (() => {
         ? updates.mode
         : current.mode;
       const nextRegSec = updates?.registry_seconds !== undefined
-        ? Math.max(5, Math.min(180, Number(updates.registry_seconds) || 15))
+        ? Math.max(5, Math.min(180, Number(updates.registry_seconds) || 10))
         : current.registry_seconds;
       const nextCanvaSec = updates?.canva_seconds !== undefined
         ? Math.max(10, Math.min(300, Number(updates.canva_seconds) || 45))
