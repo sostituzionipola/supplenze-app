@@ -1636,6 +1636,7 @@ const Engine = (() => {
           /(?:youtube\.com\/watch\?(?:[^#]*&)?v=)([A-Za-z0-9_-]{11})/i,
           /(?:youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/i,
           /(?:youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/i,
+          /(?:studio\.youtube\.com\/video\/)([A-Za-z0-9_-]{11})/i,
           /(?:youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{11})/i
         ];
         for (const rx of patterns) {

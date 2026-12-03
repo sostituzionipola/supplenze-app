@@ -158,8 +158,8 @@ var BachecaPreviewView = (() => {
                 <select id="bp-reg-sec-sel" class="form-control" style="width:auto; height:42px; font-size:12.5px;" title="Durata schermata Registro Operativo">
                   ${[10, 15, 20, 30, 45, 60].map(s => `<option value="${s}" ${regSec === s ? 'selected' : ''}>Registro: ${s}s</option>`).join('')}
                 </select>
-                <select id="bp-canva-sec-sel" class="form-control" style="width:auto; height:42px; font-size:12.5px;" title="Durata presentazione Canva">
-                  ${[20, 30, 45, 60, 90, 120, 180].map(s => `<option value="${s}" ${canvaSec === s ? 'selected' : ''}>Canva: ${s}s</option>`).join('')}
+                <select id="bp-canva-sec-sel" class="form-control" style="width:auto; height:42px; font-size:12.5px;" title="Durata presentazione / video">
+                  ${[10, 15, 20, 30, 45, 60, 90, 120, 180].map(s => `<option value="${s}" ${canvaSec === s ? 'selected' : ''}>Canva: ${s}s</option>`).join('')}
                 </select>
                 <button type="button" class="btn btn-ghost btn-sm" id="bp-next-slide" style="min-height:42px; padding:0 12px;" title="Passa subito all'altra presentazione nell'anteprima">
                   ⏭️ Cambia ora
