@@ -92,6 +92,16 @@
     .board-live-pill.sandbox {
       background: rgba(217, 119, 6, 0.25); border-color: rgba(251, 191, 36, 0.55); color: #fde68a;
     }
+    .board-fs-btn {
+      min-width: 36px; height: 34px; padding: 0 10px; border-radius: 9px;
+      border: 1px solid #475569; background: #1e293b; color: #f8fafc;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .board-fs-btn:hover { background: #334155; border-color: #818cf8; }
+    .board-fs-btn:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; }
+    :fullscreen .board-fs-btn, :-webkit-full-screen .board-fs-btn { display: none !important; }
     .live-dot {
       width: 8px; height: 8px; border-radius: 50%; background: #4ade80;
     }
@@ -466,6 +476,7 @@
                 <div class="board-date-pill" id="board-header-date">${escHtml(formatLongDate(_currentDate))}</div>
                 <div class="board-clock" id="board-live-clock">${escHtml(formatNowTime())}</div>
                 <div class="board-live-pill sandbox" id="board-live-pill" style="display:none;">🧪 SIMULAZIONE</div>
+                ${!isPreview ? `<button type="button" class="board-fs-btn" id="board-fs-btn" title="Schermo intero (mantiene l'header)">⛶</button>` : ''}
               </div>
             </header>
             <div class="stage-viewport">
@@ -475,6 +486,14 @@
           </div>
         `;
         _stageBuilt = true;
+        const fsBtn = document.getElementById('board-fs-btn');
+        if (fsBtn) {
+          fsBtn.onclick = () => {
+            const el = document.documentElement;
+            if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+            else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+          };
+        }
       }
 
       function renderBoard() {
