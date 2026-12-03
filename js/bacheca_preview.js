@@ -63,7 +63,7 @@ var BachecaPreviewView = (() => {
   function paint(container, cfg) {
     const mode = cfg.mode || 'both';
     const regSec = Number(cfg.registry_seconds) || 10;
-    const canvaSec = Number(cfg.canva_seconds) || 45;
+    const canvaSec = Number(cfg.canva_seconds) || 20;
     const showEvents = cfg.show_events !== false;
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     const shareLink = buildShareUrl(cfg.token, null, false);
@@ -180,21 +180,24 @@ var BachecaPreviewView = (() => {
 
         <!-- ANTEPRIMA LIVE 16:9 -->
         <div class="bp-frame-shell">
-          <iframe id="bp-preview-iframe" class="bp-frame" src="${escHtml(iframeSrc)}" allow="autoplay; fullscreen" allowfullscreen title="Anteprima Bacheca Proiezione"></iframe>
+          <iframe id="bp-preview-iframe" class="bp-frame" src="${escHtml(iframeSrc)}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen title="Anteprima Bacheca Proiezione"></iframe>
         </div>
 
         <!-- OPZIONI AVANZATE (CHIUSE DI DEFAULT) -->
         <details class="bp-adv">
           <summary>
-            <span>⚙️ Opzioni avanzate (Link Canva, Eventi, Data anteprima, PNG, Sicurezza)</span>
+            <span>⚙️ Opzioni avanzate (Link YouTube / Canva, Eventi, Data anteprima, PNG, Sicurezza)</span>
             <span style="font-size:12px; color:var(--text-secondary);">Apri ▾</span>
           </summary>
           <div class="bp-adv-body">
             <div>
-              <label style="font-size:12.5px; font-weight:700; color:var(--text-primary); display:block; margin-bottom:6px;">🎨 Link Presentazione Canva (Embed o View)</label>
+              <label style="font-size:12.5px; font-weight:700; color:var(--text-primary); display:block; margin-bottom:6px;">🎬 Link Video YouTube (Non in elenco) o Presentazione Canva</label>
               <div class="bp-adv-row">
-                <input type="text" id="bp-canva-url" class="form-control" value="${escHtml(cfg.canva_url || '')}" style="flex:1; min-width:240px; min-height:40px; font-size:12.5px;" placeholder="https://www.canva.com/design/.../view?embed"/>
-                <button type="button" class="btn btn-primary btn-sm" id="bp-save-canva" style="min-height:40px; padding:0 16px;">💾 Salva Canva</button>
+                <input type="text" id="bp-canva-url" class="form-control" value="${escHtml(cfg.canva_url || '')}" style="flex:1; min-width:240px; min-height:40px; font-size:12.5px;" placeholder="https://youtu.be/... oppure https://www.canva.com/design/..."/>
+                <button type="button" class="btn btn-primary btn-sm" id="bp-save-canva" style="min-height:40px; padding:0 16px;">💾 Salva Link</button>
+              </div>
+              <div style="font-size:11.5px; color:var(--text-secondary); margin-top:5px;">
+                Incolla un link YouTube (es. <code>https://youtu.be/...</code>): si avvia da solo senza clic Play e ripete in loop infinito 24/7.
               </div>
             </div>
 
@@ -299,7 +302,7 @@ var BachecaPreviewView = (() => {
       btn.disabled = true;
       try {
         const updated = await API.put('/board/config', { canva_url: val });
-        APP.toast('Link presentazione Canva salvato!', 'success');
+        APP.toast('Link presentazione salvato! La bacheca si aggiorna in diretta.', 'success');
         paint(container, updated);
       } catch (err) {
         APP.toast(err.message || 'Errore salvataggio link Canva', 'error');

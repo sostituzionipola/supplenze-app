@@ -14,7 +14,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.2/firebase-firestore-compat.js"></script>
   <script src="js/firebase-config.js?v=2.0"></script>
   <script src="js/utils.js?v=2.9"></script>
-  <script src="js/engine.js?v=3.5"></script>
+  <script src="js/engine.js?v=3.6"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -322,18 +322,53 @@
         titleEl.textContent = (_activeSlide === 'canva') ? "Bacheca d'Istituto" : regTitle;
       }
 
-      function mountCanvaIframeOnce(url) {
+      function extractYouTubeId(rawUrl) {
+        const str = String(rawUrl || '').trim();
+        const patterns = [
+          /(?:youtu\.be\/)([A-Za-z0-9_-]{11})/i,
+          /(?:youtube\.com\/watch\?(?:[^#]*&)?v=)([A-Za-z0-9_-]{11})/i,
+          /(?:youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/i,
+          /(?:youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/i,
+          /(?:youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{11})/i
+        ];
+        for (const rx of patterns) {
+          const hit = str.match(rx);
+          if (hit && hit[1]) return hit[1];
+        }
+        return null;
+      }
+
+      function resolveMediaEmbedUrl(rawUrl) {
+        const s = String(rawUrl || '').trim();
+        if (!s) return '';
+        const ytId = extractYouTubeId(s);
+        if (ytId) {
+          return `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&loop=1&playlist=${ytId}&controls=0&rel=0&playsinline=1&modestbranding=1&iv_load_policy=3&disablekb=1`;
+        }
+        return s;
+      }
+
+      function isDirectVideoUrl(url) {
+        return /\.(mp4|webm|m4v)(\?.*)?$/i.test(String(url || '').trim());
+      }
+
+      function mountCanvaIframeOnce(rawUrl) {
         const canvaLayer = document.getElementById('layer-canva');
         if (!canvaLayer) return;
+        const url = resolveMediaEmbedUrl(rawUrl);
         if (!url) {
           _currentCanvaSrc = '';
           canvaLayer.innerHTML = '';
           return;
         }
-        // Monta Canva UNA SOLA VOLTA (non la ricarica mai tra un giro e l'altro così non richiede più Play!)
-        if (_currentCanvaSrc !== url || !canvaLayer.querySelector('iframe')) {
+        // Monta il player UNA SOLA VOLTA così YouTube/Video/Canva resta attivo in loop senza interruzioni
+        if (_currentCanvaSrc !== url || !canvaLayer.querySelector('iframe, video')) {
           _currentCanvaSrc = url;
-          canvaLayer.innerHTML = `<iframe class="canva-iframe" src="${escHtml(url)}" allowfullscreen allow="fullscreen; autoplay" title="Presentazione Bacheca Canva"></iframe>`;
+          if (isDirectVideoUrl(url)) {
+            canvaLayer.innerHTML = `<video class="canva-iframe" src="${escHtml(url)}" autoplay muted loop playsinline style="object-fit:contain; background:#000;"></video>`;
+          } else {
+            canvaLayer.innerHTML = `<iframe class="canva-iframe" src="${escHtml(url)}" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture" title="Presentazione Bacheca"></iframe>`;
+          }
         }
       }
 
@@ -384,9 +419,9 @@
           return;
         }
 
-        // Modalità 'both': mantiene Canva sempre montata in memoria e alterna Canva (canvaSec) <-> Registro (regSec)
+        // Modalità 'both': mantiene il player sempre montato in memoria e alterna Presentazione (canvaSec) <-> Registro (regSec)
         const rSec = Math.max(5, Number(regSec) || 10);
-        const cSec = Math.max(10, Number(canvaSec) || 45);
+        const cSec = Math.max(10, Number(canvaSec) || 20);
         const key = `${rSec}_${cSec}_${canvaUrl}`;
 
         mountCanvaIframeOnce(canvaUrl);
@@ -407,7 +442,7 @@
           const effMode = modeParam || _lastCfg.mode || 'both';
           if (effMode !== 'both') return;
           const rSec = Math.max(5, Number(_lastCfg.registry_seconds) || 10);
-          const cSec = Math.max(10, Number(_lastCfg.canva_seconds) || 45);
+          const cSec = Math.max(10, Number(_lastCfg.canva_seconds) || 20);
           _activeSlide = (_activeSlide === 'registry') ? 'canva' : 'registry';
           const rEl = document.getElementById('layer-registry');
           const cEl = document.getElementById('layer-canva');

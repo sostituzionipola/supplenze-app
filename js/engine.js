@@ -1621,7 +1621,7 @@ const Engine = (() => {
         mode: ['registry', 'canva', 'both'].includes(mainDoc?.mode) ? mainDoc.mode : 'both',
         canva_url: mainDoc?.canva_url || DEFAULT_CANVA_URL,
         registry_seconds: Number(mainDoc?.registry_seconds) >= 5 ? Number(mainDoc.registry_seconds) : 10,
-        canva_seconds: Number(mainDoc?.canva_seconds) >= 10 ? Number(mainDoc.canva_seconds) : 45,
+        canva_seconds: Number(mainDoc?.canva_seconds) >= 10 ? Number(mainDoc.canva_seconds) : 20,
         rotation_seconds: Number(mainDoc?.rotation_seconds) >= 10 ? Number(mainDoc.rotation_seconds) : 30,
         updated_at: mainDoc?.updated_at || null
       };
@@ -1629,12 +1629,32 @@ const Engine = (() => {
 
     saveBoardConfig: async (updates) => {
       const current = api.getBoardConfig();
+      const extractYouTubeId = (rawUrl) => {
+        const str = String(rawUrl || '').trim();
+        const patterns = [
+          /(?:youtu\.be\/)([A-Za-z0-9_-]{11})/i,
+          /(?:youtube\.com\/watch\?(?:[^#]*&)?v=)([A-Za-z0-9_-]{11})/i,
+          /(?:youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/i,
+          /(?:youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/i,
+          /(?:youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{11})/i
+        ];
+        for (const rx of patterns) {
+          const hit = str.match(rx);
+          if (hit && hit[1]) return hit[1];
+        }
+        return null;
+      };
       const normalizeCanva = (raw) => {
         const s = String(raw || '').trim();
         if (!s) return 'https://www.canva.com/design/DAG3X0SH7y0/hOPMM1oM3j-YWv9OQpoSNA/watch?embed&autoplay=1&loop=1';
-        // Se viene incollato l'intero codice <iframe> di Canva, estrae automaticamente l'attributo src
+        // Se viene incollato l'intero codice <iframe> (Canva o YouTube), estrae automaticamente l'attributo src
         const m = s.match(/src=["']([^"']+)["']/i);
         let url = m ? m[1] : s;
+        // Riconoscimento automatico YouTube (Non in elenco / Watch / Shorts / Embed) -> autoplay muto + loop infinito 24/7
+        const ytId = extractYouTubeId(url);
+        if (ytId) {
+          return `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&loop=1&playlist=${ytId}&controls=0&rel=0&playsinline=1&modestbranding=1&iv_load_policy=3&disablekb=1`;
+        }
         if (url.includes('canva.com/design/') && !url.includes('embed')) {
           url += (url.includes('?') ? '&' : '?') + 'embed';
         }
@@ -1647,7 +1667,7 @@ const Engine = (() => {
         ? Math.max(5, Math.min(180, Number(updates.registry_seconds) || 10))
         : current.registry_seconds;
       const nextCanvaSec = updates?.canva_seconds !== undefined
-        ? Math.max(10, Math.min(300, Number(updates.canva_seconds) || 45))
+        ? Math.max(10, Math.min(300, Number(updates.canva_seconds) || 20))
         : current.canva_seconds;
       const nextRot = updates?.rotation_seconds !== undefined
         ? Math.max(10, Math.min(300, Number(updates.rotation_seconds) || 30))
