@@ -1627,8 +1627,23 @@ const Engine = (() => {
       };
     },
 
+    fetchBoardConfig: async () => {
+      if (isSandboxActive()) return api.getBoardConfig();
+      try {
+        const snap = await db.collection('board_config').doc('main').get();
+        if (snap.exists) {
+          const fresh = { ...snap.data(), id: 'main' };
+          const rest = (_db.board_config || []).filter(c => String(c.id) !== 'main');
+          _db.board_config = [...rest, fresh];
+        }
+      } catch (e) {
+        console.warn('[BoardConfig] Lettura diretta Firestore fallita, uso cache locale:', e);
+      }
+      return api.getBoardConfig();
+    },
+
     saveBoardConfig: async (updates) => {
-      const current = api.getBoardConfig();
+      const current = isSandboxActive() ? api.getBoardConfig() : await api.fetchBoardConfig();
       const extractYouTubeId = (rawUrl) => {
         const str = String(rawUrl || '').trim();
         const patterns = [
@@ -1691,6 +1706,8 @@ const Engine = (() => {
         return { id: 'main', ...next };
       }
       await db.collection('board_config').doc('main').set(next, { merge: true });
+      const rest = (_db.board_config || []).filter(c => String(c.id) !== 'main');
+      _db.board_config = [...rest, { id: 'main', ...next }];
       return { id: 'main', ...next };
     },
 

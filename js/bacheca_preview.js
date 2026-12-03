@@ -180,7 +180,7 @@ var BachecaPreviewView = (() => {
 
         <!-- ANTEPRIMA LIVE 16:9 -->
         <div class="bp-frame-shell">
-          <iframe id="bp-preview-iframe" class="bp-frame" src="${escHtml(iframeSrc)}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen title="Anteprima Bacheca Proiezione"></iframe>
+          <iframe id="bp-preview-iframe" class="bp-frame" src="${escHtml(iframeSrc)}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen title="Anteprima Bacheca Proiezione"></iframe>
         </div>
 
         <!-- OPZIONI AVANZATE (CHIUSE DI DEFAULT) -->

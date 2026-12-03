@@ -219,7 +219,7 @@ const API = (() => {
       if (path.startsWith('/space-bookings/') && method === 'DELETE') return await Engine.deleteSpaceBooking(path.split('/')[2]);
 
       // --- BOARD CONFIG (Bacheca Proiezione) ---
-      if (path === '/board/config' && method === 'GET') return Engine.getBoardConfig();
+      if (path === '/board/config' && method === 'GET') return await Engine.fetchBoardConfig();
       if (path === '/board/config' && method === 'PUT') return await Engine.saveBoardConfig(data);
       if (path === '/board/config/regenerate-token' && method === 'POST') return await Engine.regenerateBoardToken();
 
