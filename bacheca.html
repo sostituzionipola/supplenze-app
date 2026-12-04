@@ -15,7 +15,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.2/firebase-firestore-compat.js"></script>
   <script src="js/firebase-config.js?v=2.0"></script>
   <script src="js/utils.js?v=2.9"></script>
-  <script src="js/engine.js?v=3.8"></script>
+  <script src="js/engine.js?v=3.9"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -219,6 +219,14 @@
       background: #312e81; color: #e0e7ff; font-size: 12px; font-weight: 700;
     }
 
+    .test-phase-banner {
+      margin: 0 24px 12px; padding: 14px 20px; border-radius: 12px; flex-shrink: 0;
+      background: rgba(217, 119, 6, 0.22); border: 1.5px solid rgba(251, 191, 36, 0.55);
+      color: #fef3c7; text-align: center; font-size: clamp(16px, 1.55vw, 22px);
+      font-weight: 800; line-height: 1.35; letter-spacing: 0.01em;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    }
+
     .board-footer {
       padding: 9px 24px; background: #0f172a; border-top: 1px solid #1e293b; flex-shrink: 0;
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
@@ -226,6 +234,7 @@
     }
 
     @media (max-width: 960px) {
+      .test-phase-banner { margin: 0 12px 10px; padding: 11px 14px; font-size: 15px; }
       .board-body.with-events { grid-template-columns: 1fr; }
       .board-header { padding: 8px 12px; gap: 8px; }
       .board-body { padding: 12px; gap: 14px; }
@@ -274,6 +283,7 @@
       const fixedYearId = sp.get('year_id') || null;
       const isPreview = sp.get('preview') === '1';
       const showEventsParam = sp.get('show_events');
+      const showTestBannerParam = sp.get('show_test_banner');
       const modeParam = ['registry', 'canva', 'both'].includes(sp.get('mode') || '') ? sp.get('mode') : null;
 
       let _authUser = null;
@@ -662,6 +672,7 @@
         const slots = (daily.slots || []).slice().sort((a, b) => Number(a.hour) - Number(b.hour) || String(a.class_name || '').localeCompare(String(b.class_name || '')));
 
         const showEvents = showEventsParam !== null ? (showEventsParam === '1') : (cfg.show_events !== false);
+        const showTestBanner = showTestBannerParam !== null ? (showTestBannerParam === '1') : (cfg.show_test_banner !== false);
         const allEvents = (yearId && showEvents) ? (Engine.getEvents(yearId) || []) : [];
         const todayEvents = allEvents.filter(e => e.date === _currentDate);
         const classes = yearId ? (Engine.getClasses(yearId) || []) : [];
@@ -753,6 +764,12 @@
                 </aside>
               ` : ''}
             </main>
+
+            ${showTestBanner ? `
+              <div class="test-phase-banner" role="status" aria-live="polite">
+                ⚠️ SISTEMA IN FASE DI TEST — I dati visualizzati non sono ufficiali: consultare il registro cartaceo come di consueto.
+              </div>
+            ` : ''}
 
             <footer class="board-footer">
               <span>Bacheca privata di plesso &bull; Aggiornamento automatico in tempo reale</span>

@@ -1617,6 +1617,7 @@ const Engine = (() => {
         id: 'main',
         token: mainDoc?.token || '',
         show_events: mainDoc?.show_events !== false,
+        show_test_banner: mainDoc?.show_test_banner !== false,
         title: mainDoc?.title || 'Registro Operativo Sostituzioni',
         mode: ['registry', 'canva', 'both'].includes(mainDoc?.mode) ? mainDoc.mode : 'both',
         canva_url: mainDoc?.canva_url || DEFAULT_CANVA_URL,
@@ -1691,6 +1692,7 @@ const Engine = (() => {
       const next = {
         token: updates?.token !== undefined ? String(updates.token) : current.token,
         show_events: updates?.show_events !== undefined ? Boolean(updates.show_events) : current.show_events,
+        show_test_banner: updates?.show_test_banner !== undefined ? Boolean(updates.show_test_banner) : current.show_test_banner,
         title: updates?.title !== undefined ? (String(updates.title).trim() || 'Registro Operativo Sostituzioni') : current.title,
         mode: nextMode,
         canva_url: updates?.canva_url !== undefined ? normalizeCanva(updates.canva_url) : current.canva_url,

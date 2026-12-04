@@ -31,6 +31,7 @@ var BachecaPreviewView = (() => {
     if (dateStr) params.set('date', dateStr);
     if (yearId) params.set('year_id', String(yearId));
     params.set('show_events', cfg.show_events !== false ? '1' : '0');
+    params.set('show_test_banner', cfg.show_test_banner !== false ? '1' : '0');
     return `./bacheca.html?${params.toString()}`;
   }
 
@@ -65,6 +66,7 @@ var BachecaPreviewView = (() => {
     const regSec = Number(cfg.registry_seconds) || 10;
     const canvaSec = Number(cfg.canva_seconds) || 20;
     const showEvents = cfg.show_events !== false;
+    const showTestBanner = cfg.show_test_banner !== false;
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     const shareLink = buildShareUrl(cfg.token, null, false);
     const openLink = buildShareUrl(cfg.token, null, isLocal);
@@ -202,10 +204,16 @@ var BachecaPreviewView = (() => {
             </div>
 
             <div class="bp-adv-row" style="justify-content:space-between; padding-top:8px; border-top:1px solid var(--border);">
-              <label style="display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--text-primary); cursor:pointer;">
-                <input type="checkbox" id="bp-show-events" ${showEvents ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer;">
-                Mostra riquadro "Eventi di oggi" sul Registro
-              </label>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <label style="display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--text-primary); cursor:pointer;">
+                  <input type="checkbox" id="bp-show-events" ${showEvents ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer;">
+                  Mostra riquadro "Eventi di oggi" sul Registro
+                </label>
+                <label style="display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--text-primary); cursor:pointer;">
+                  <input type="checkbox" id="bp-show-test-banner" ${showTestBanner ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer;">
+                  Mostra avviso "Sistema in fase di test" sul Registro
+                </label>
+              </div>
 
               <div class="bp-adv-row bp-date-nav-row">
                 <span style="font-size:12.5px; color:var(--text-secondary); font-weight:600; white-space:nowrap;">Data:</span>
@@ -314,6 +322,16 @@ var BachecaPreviewView = (() => {
       try {
         const updated = await API.put('/board/config', { show_events: e.target.checked });
         APP.toast(e.target.checked ? 'Eventi di oggi attivati.' : 'Eventi nascosti.', 'success');
+        paint(container, updated);
+      } catch (err) {
+        APP.toast(err.message || 'Errore salvataggio', 'error');
+      }
+    };
+
+    container.querySelector('#bp-show-test-banner').onchange = async (e) => {
+      try {
+        const updated = await API.put('/board/config', { show_test_banner: e.target.checked });
+        APP.toast(e.target.checked ? 'Avviso fase di test attivato sul Registro.' : 'Avviso fase di test nascosto.', 'success');
         paint(container, updated);
       } catch (err) {
         APP.toast(err.message || 'Errore salvataggio', 'error');
