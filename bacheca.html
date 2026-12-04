@@ -220,7 +220,8 @@
     }
 
     .test-phase-banner {
-      margin: 0 24px 12px; padding: 14px 20px; border-radius: 12px; flex-shrink: 0;
+      grid-column: 1 / -1; width: 100%; max-width: 980px; margin: 4px auto 0;
+      padding: 15px 24px; border-radius: 14px;
       background: rgba(217, 119, 6, 0.22); border: 1.5px solid rgba(251, 191, 36, 0.55);
       color: #fef3c7; text-align: center; font-size: clamp(16px, 1.55vw, 22px);
       font-weight: 800; line-height: 1.35; letter-spacing: 0.01em;
@@ -234,7 +235,7 @@
     }
 
     @media (max-width: 960px) {
-      .test-phase-banner { margin: 0 12px 10px; padding: 11px 14px; font-size: 15px; }
+      .test-phase-banner { margin: 2px auto 0; padding: 12px 16px; font-size: 15px; }
       .board-body.with-events { grid-template-columns: 1fr; }
       .board-header { padding: 8px 12px; gap: 8px; }
       .board-body { padding: 12px; gap: 14px; }
@@ -763,13 +764,13 @@
                   <div class="events-stack">${eventsHtml}</div>
                 </aside>
               ` : ''}
-            </main>
 
-            ${showTestBanner ? `
-              <div class="test-phase-banner" role="status" aria-live="polite">
-                ⚠️ SISTEMA IN FASE DI TEST — I dati visualizzati non sono ufficiali: consultare il registro cartaceo come di consueto.
-              </div>
-            ` : ''}
+              ${showTestBanner ? `
+                <div class="test-phase-banner" role="status" aria-live="polite">
+                  ⚠️ SISTEMA IN FASE DI TEST — I dati visualizzati non sono ufficiali: consultare il registro cartaceo come di consueto.
+                </div>
+              ` : ''}
+            </main>
 
             <footer class="board-footer">
               <span>Bacheca privata di plesso &bull; Aggiornamento automatico in tempo reale</span>
